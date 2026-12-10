@@ -150,8 +150,10 @@ links:
     let (out, code) = p.run("workflows/xml.workflow.yaml", &[]);
     assert_eq!(code, 0, "{out}");
     let written = std::path::Path::new("out").join("xml").join("factur-x.xml");
+    // the log shows outputs as JSON: \ of Windows paths doubled
+    let shown = written.display().to_string().replace('\\', "\\\\");
     assert!(
-        out.contains(&format!("output XML = \"factur-x.xml 121 {}\"", written.display())),
+        out.contains(&format!("output XML = \"factur-x.xml 121 {shown}\"")),
         "{out}"
     );
     assert!(
