@@ -280,6 +280,62 @@ links:
         assert!(std::fs::read(p.dir.join(f)).unwrap().starts_with(b"%PDF-"), "{f}");
     }
 
+    // protection and metadata: encrypt, set the title in the encrypted file, decrypt
+    p.write_file(
+        "workflows/protect.workflow.yaml",
+        r#"kind: Workflow
+apiVersion: runnel/v1
+outputs:
+  - name: PROTECT
+    value: "{{ results.locked.output.encrypted }}|{{ results.open.output.encrypted }}|{{ results.open.output.title }}"
+actions:
+  - id: start
+    type: core.start
+  - id: encrypt
+    type: pdf.encrypt
+    with:
+      path: in/scan.pdf
+      userPassword: nur-zum-test
+      ownerPassword: eigentuemer-zum-test
+      allowCopy: false
+      output: out/locked.pdf
+  - id: title
+    type: pdf.metadata
+    with:
+      path: out/locked.pdf
+      password: nur-zum-test
+      title: Gescannt
+      output: out/locked.pdf
+      ifExists: replace
+  - id: locked
+    type: pdf.info
+    with:
+      path: out/locked.pdf
+      password: nur-zum-test
+  - id: decrypt
+    type: pdf.decrypt
+    with:
+      path: out/locked.pdf
+      password: eigentuemer-zum-test
+      output: out/open.pdf
+  - id: open
+    type: pdf.info
+    with:
+      path: out/open.pdf
+links:
+  - { from: start, to: encrypt }
+  - { from: encrypt, to: title }
+  - { from: title, to: locked }
+  - { from: locked, to: decrypt }
+  - { from: decrypt, to: open }
+"#,
+    );
+    let (out, code) = p.validate();
+    assert_eq!(code, 0, "{out}");
+    let (out, code) = p.run("workflows/protect.workflow.yaml", &[]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains(r#"output PROTECT = "true|false|Gescannt""#), "{out}");
+
     // a missing file fails the step with a readable message
     let (out, code) = p.run("workflows/info.workflow.yaml", &["FILE=in/missing.pdf"]);
     assert_ne!(code, 0, "{out}");
@@ -297,6 +353,9 @@ links:
         ("actions", "pdf.merge"),
         ("actions", "pdf.split"),
         ("actions", "pdf.pages"),
+        ("actions", "pdf.encrypt"),
+        ("actions", "pdf.decrypt"),
+        ("actions", "pdf.metadata"),
     ] {
         let d = catalog[list]
             .as_array()

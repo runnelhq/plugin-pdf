@@ -174,6 +174,11 @@ pub fn pdf_date(s: &str) -> Option<String> {
     Some(format!("{}-{mo:02}-{d:02}T{h:02}:{mi:02}:{se:02}{zone}", &digits[0..4]))
 }
 
+/// Whether the XMP metadata say the file is PDF/A.
+pub fn is_pdfa(doc: &Document) -> bool {
+    doc.catalog().ok().and_then(|c| pdfa(doc, c)).is_some()
+}
+
 /// Part and conformance of PDF/A from the XMP metadata, e.g. 3B.
 fn pdfa(doc: &Document, catalog: &Dictionary) -> Option<String> {
     let id = catalog.get(b"Metadata").and_then(Object::as_reference).ok()?;

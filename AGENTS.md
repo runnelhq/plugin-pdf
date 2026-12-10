@@ -31,9 +31,11 @@ Es gelten die Regeln aus [AGENTS.md von Runnel](https://github.com/runnelhq/runn
 | `src/form.rs` | `pdf.form-read` als Action und Transform: Felder des AcroForm mit geerbten Werten, XFA erkennen |
 | `src/assemble.rs` | Neues Dokument aus Seiten geprüfter Dokumente: eigene Nummerierung, geerbte Attribute, Formularfelder der Seiten mit eindeutigen Namen, Lesezeichen; `slim` für Teile von `pdf.split` |
 | `src/merge.rs`, `src/split.rs`, `src/arrange.rs` | Actions `pdf.merge`, `pdf.split`, `pdf.pages` |
+| `src/protect.rs` | Actions `pdf.encrypt` (AES-256, R6) und `pdf.decrypt`; `rewrite`: geprüfte Datei ändern und neu schreiben |
+| `src/metadata.rs` | Action `pdf.metadata`: Info-Dictionary und XMP gleich setzen |
 | `src/output.rs` | Dateien schreiben über eine temporäre Datei, `ifExists` |
 | `src/attachments.rs` | Action `pdf.attachments`: Anhänge finden, Namen bereinigen, schreiben mit `ifExists` |
-| `tests/` | `info.rs` (Dateien, Kennwörter, Ablehnungen, präparierte Dateien), `text.rs`, `attachments.rs`, `form.rs`, `edit.rs`, `fuzz.rs`, `bench.rs`, `with_runnel.rs`; Helfer und präparierte Dateien in `common/` |
+| `tests/` | `info.rs` (Dateien, Kennwörter, Ablehnungen, präparierte Dateien), `text.rs`, `attachments.rs`, `form.rs`, `edit.rs`, `protect.rs`, `fuzz.rs`, `bench.rs`, `with_runnel.rs`; Helfer und präparierte Dateien in `common/` |
 | `testdata/` | selbst erzeugte PDFs, Herkunft in `testdata/README.md`, Erzeuger `scripts/testdata.py` |
 | `docs/MACHBARKEIT.md` | Befund P13-0 |
 

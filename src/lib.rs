@@ -10,8 +10,10 @@ pub mod guard;
 pub mod info;
 pub mod limits;
 pub mod merge;
+pub mod metadata;
 pub mod output;
 pub mod pages;
+pub mod protect;
 pub mod split;
 pub mod text;
 
@@ -32,5 +34,8 @@ pub fn plugin() -> Plugin {
     p.action(merge::action());
     p.action(split::action());
     p.action(arrange::action());
+    p.action(protect::encrypt_action());
+    p.action(protect::decrypt_action());
+    p.action(metadata::action());
     p
 }
