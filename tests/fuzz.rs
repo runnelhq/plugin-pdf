@@ -1,0 +1,135 @@
+//! Random input for reading (without a fuzzing toolchain): the files in testdata/ and the
+//! crafted ones, changed at random, go through pdf.info. It must not crash the process (a
+//! stack overflow or abort ends the test), and no file may take long. A panic is caught like
+//! in the plugin and counted. RUNNEL_FUZZ_ITERATIONS sets the number of runs (default 200;
+//! the weekly CI job runs many more), RUNNEL_FUZZ_SEED the start.
+
+mod common;
+
+use std::time::{Duration, Instant};
+
+use runnel_plugin::Cancel;
+
+/// xorshift64*: enough randomness for mutations, the same on every platform.
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
+    }
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n.max(1) as u64) as usize
+    }
+}
+
+const TOKENS: &[&[u8]] = &[
+    b"0",
+    b"-1",
+    b"99999999999",
+    b"1e999",
+    b"[",
+    b"]",
+    b"<<",
+    b">>",
+    b"(",
+    b")",
+    b"/Type",
+    b"/Page",
+    b"/Pages",
+    b"/Kids",
+    b"/Count",
+    b"/Length",
+    b"/Filter /FlateDecode",
+    b"obj",
+    b"endobj",
+    b"stream\n",
+    b"endstream",
+    b"R",
+    b"1 0 R",
+    b"q",
+    b"Q",
+    b"BT",
+    b"ET",
+    b"Tj",
+    b"Do",
+    b"null",
+    b"xref",
+    b"trailer",
+];
+
+fn mutate(rng: &mut Rng, data: &mut Vec<u8>) {
+    for _ in 0..1 + rng.below(16) {
+        if data.is_empty() {
+            data.extend(b"%PDF-1.7");
+        }
+        let at = rng.below(data.len());
+        match rng.below(5) {
+            0 | 1 => data[at] = rng.next() as u8,
+            2 => {
+                let end = (at + 1 + rng.below(64)).min(data.len());
+                data.drain(at..end);
+            }
+            3 => {
+                let t = TOKENS[rng.below(TOKENS.len())];
+                data.splice(at..at, t.iter().copied());
+            }
+            _ => {
+                // repeat a piece, e.g. nested brackets or a dictionary
+                let end = (at + 1 + rng.below(32)).min(data.len());
+                let piece = data[at..end].to_vec();
+                for _ in 0..rng.below(64) {
+                    data.splice(at..at, piece.iter().copied());
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn random_files() {
+    let iterations: usize = std::env::var("RUNNEL_FUZZ_ITERATIONS")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(200);
+    let seed: u64 = std::env::var("RUNNEL_FUZZ_SEED")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0x5eed);
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata");
+    let mut corpus: Vec<Vec<u8>> = std::fs::read_dir(dir)
+        .unwrap()
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "pdf"))
+        .map(|p| std::fs::read(p).unwrap())
+        .collect();
+    // the crafted files without the big ones (they take long to read on every iteration)
+    corpus.extend(
+        common::crafted()
+            .into_iter()
+            .filter(|c| c.1.len() < 1 << 20)
+            .map(|c| c.1),
+    );
+    let mut rng = Rng(seed | 1);
+    let (mut ok, mut refused, mut panics, mut slowest) = (0, 0, 0, Duration::ZERO);
+    for i in 0..iterations {
+        let mut data = corpus[rng.below(corpus.len())].clone();
+        mutate(&mut rng, &mut data);
+        let started = Instant::now();
+        let r = pdf::limits::with_stack(move || pdf::info::inspect(&data, "", "x.pdf", &Cancel::default()));
+        let took = started.elapsed();
+        slowest = slowest.max(took);
+        assert!(
+            took < Duration::from_secs(10),
+            "iteration {i} (seed {seed}) took {took:?}"
+        );
+        match r {
+            Ok(_) => ok += 1,
+            Err(e) if e.contains("internal error") => panics += 1,
+            Err(_) => refused += 1,
+        }
+    }
+    eprintln!("{iterations} files: {ok} read, {refused} refused, {panics} panics (caught); slowest {slowest:?}");
+}

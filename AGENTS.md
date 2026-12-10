@@ -1,0 +1,39 @@
+# AGENTS.md – Hinweise für KI-Agenten
+
+Runnel-Plugin `pdf` in Rust (P13 der [Roadmap der Plugins](https://github.com/runnelhq/runnel/blob/main/docs/PLUGINS-ROADMAP.md#pdf-plugin-pdf)).
+Es gelten die Regeln aus [AGENTS.md von Runnel](https://github.com/runnelhq/runnel/blob/main/AGENTS.md) sinngemäß
+(Sprache, PR-Arten, Größe, Tests, Sicherheit, Abhängigkeiten). Hier nur, was für dieses Repository dazukommt.
+
+## Befehle
+
+| Zweck | Befehl |
+|---|---|
+| Tests | `make test` (mit `RUNNEL_BIN=…` auch gegen Runnel) |
+| Lint | `make lint` (Clippy auch für `x86_64-pc-windows-msvc`: `rustup target add x86_64-pc-windows-msvc`) |
+| Formatieren | `make fmt` |
+| Fuzzing | `make fuzz FUZZ_ITERATIONS=20000` |
+| Lizenzen und Schwachstellen | `make deny` |
+
+**Vor jedem Push:** `make lint` und `make test` grün.
+
+## Struktur
+
+| Pfad | Inhalt |
+|---|---|
+| `src/limits.rs` | Grenzen, Pfade relativ zum Projektordner, Datei lesen, Thread mit eigenem Stack (fängt Panics) |
+| `src/guard.rs` | Vorprüfung mit `lopdf`: Laden mit Kennwort und Grenzen, jeden Stream mit Grenze entpacken, Inhalts-Streams prüfen; liefert die bereinigte Fassung für `hayro` |
+| `src/text.rs` | Text je Seite mit `hayro-interpret` und eigener Zeilenbildung |
+| `src/info.rs` | Action `pdf.info` |
+| `tests/` | `info.rs` (Dateien, Kennwörter, Ablehnungen, präparierte Dateien), `fuzz.rs`, `with_runnel.rs`; Helfer in `common/` |
+| `testdata/` | selbst erzeugte PDFs, Herkunft in `testdata/README.md` |
+| `docs/MACHBARKEIT.md` | Befund P13-0 |
+
+## Regeln
+
+- **Nie eine Datei an `hayro` ohne `guard::open`:** `hayro` hat keine eigenen Grenzen für Verschachtelung und
+  Entpacken; es liest nur `Checked::clean_bytes()`, und nur innerhalb von `limits::with_stack`.
+- **Bibliotheken für PDF fest pinnen** (`=`); ein Update von `hayro-*` mit `make fuzz FUZZ_ITERATIONS=20000` prüfen.
+- **Testdateien nur selbst erzeugt**, ohne echte Daten; Herkunft in `testdata/README.md` eintragen. Bösartige
+  Dateien erzeugen die Tests (`tests/common/mod.rs`).
+- **Fehlermeldungen** englisch, mit dem Pfad wie im Workflow, ohne Interna der Bibliotheken.
+- **Commits und PRs deutsch**, Format `<Schritt>: <Inhalt>`, z. B. `P13a2: …`; der PR schließt sein Issue.

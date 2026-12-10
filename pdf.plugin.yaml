@@ -1,0 +1,9 @@
+kind: Plugin
+apiVersion: runnel/v1
+requires: ">=1.0"
+version: 0.1.0
+description: Reads and edits PDF files
+namespace: pdf
+executable:
+  windows: bin/pdf.exe
+  linux: bin/pdf
