@@ -1,5 +1,5 @@
 //! Random input for reading (without a fuzzing toolchain): the files in testdata/ and the
-//! crafted ones, changed at random, go through pdf.info. It must not crash the process (a
+//! crafted ones, changed at random, go through pdf.info and pdf.attachments. It must not crash the process (a
 //! stack overflow or abort ends the test), and no file may take long. A panic is caught like
 //! in the plugin and counted. RUNNEL_FUZZ_ITERATIONS sets the number of runs (default 200;
 //! the weekly CI job runs many more), RUNNEL_FUZZ_SEED the start.
@@ -112,13 +112,18 @@ fn random_files() {
             .filter(|c| c.1.len() < 1 << 20)
             .map(|c| c.1),
     );
+    corpus.push(common::attachments());
     let mut rng = Rng(seed | 1);
     let (mut ok, mut refused, mut panics, mut slowest) = (0, 0, 0, Duration::ZERO);
     for i in 0..iterations {
         let mut data = corpus[rng.below(corpus.len())].clone();
         mutate(&mut rng, &mut data);
         let started = Instant::now();
-        let r = pdf::limits::with_stack(move || pdf::info::inspect(&data, "", "x.pdf", &Cancel::default()));
+        let r = pdf::limits::with_stack(move || {
+            let info = pdf::info::inspect(&data, "", "x.pdf", &Cancel::default())?;
+            pdf::attachments::list(&data, "", "x.pdf", "", &Cancel::default())?;
+            Ok(info)
+        });
         let took = started.elapsed();
         slowest = slowest.max(took);
         assert!(

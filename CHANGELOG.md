@@ -9,6 +9,11 @@
   Datensatz je Seite für jede Datei aus einem Feld, z. B. nach `file.list`; nicht lesbare Dateien auf den
   Fehler-Link; parallel mit `copies:`). Zeilen aus den Zeichen der Seite: Spalten durch drei Leerzeichen,
   Ligaturen aufgelöst, gedrehte Seiten in Leserichtung.
+- Action `pdf.attachments`: eingebettete Dateien des Dokuments und an Seiten auflisten (Name, Beschreibung, Typ,
+  Größe, Zeitpunkte, `AFRelationship`, `AF`, Seite) und mit `folder` schreiben; `pattern`, `ifExists`
+  (`replace|skip|fail`), bereinigte Namen. Keine Erkennung von E-Rechnungen
+  ([#12](https://github.com/runnelhq/plugin-pdf/issues/12)). `pdf.info` zählt Anhänge genauso, also auch solche
+  an Seiten.
 - Grenzen für jede Datei vor dem Lesen: 200 MB, 10.000 Seiten, 2.000.000 Objekte, 64 MB je entpacktem Stream und
   512 MB zusammen, Inhalts-Streams mit höchstens 1.000.000 Operatoren und `q` höchstens 64 tief. Gelesen wird in
   einem eigenen Thread; ein Panic einer Bibliothek beendet nur den Aufruf.
