@@ -29,8 +29,13 @@ impl PageText {
     }
 }
 
-/// The text of every page, in order.
-pub fn pages(clean: Vec<u8>, cancel: &Cancel) -> Result<Vec<PageText>, String> {
+/// The number of pages and the text of the pages for which wanted (page from 1) is true, in
+/// order; other pages are not read.
+pub fn pages(
+    clean: Vec<u8>,
+    cancel: &Cancel,
+    wanted: impl Fn(usize) -> bool,
+) -> Result<(usize, Vec<(usize, PageText)>), String> {
     let pdf = Pdf::new(clean).map_err(|_| "the PDF cannot be read for its text".to_string())?;
     let cache = InterpreterCache::new();
     let settings = InterpreterSettings {
@@ -38,9 +43,13 @@ pub fn pages(clean: Vec<u8>, cancel: &Cancel) -> Result<Vec<PageText>, String> {
         ..InterpreterSettings::default()
     };
     let mut out = Vec::new();
-    for page in pdf.pages().iter() {
+    let all = pdf.pages();
+    for (i, page) in all.iter().enumerate() {
         if cancel.is_cancelled() {
             return Err("cancelled".into());
+        }
+        if !wanted(i + 1) {
+            continue;
         }
         let (w, h) = page.render_dimensions();
         let mut ctx = Context::new(
@@ -52,9 +61,9 @@ pub fn pages(clean: Vec<u8>, cancel: &Cancel) -> Result<Vec<PageText>, String> {
         );
         let mut dev = Glyphs::default();
         interpret_page(page, &mut ctx, &mut dev);
-        out.push(lines(dev.0));
+        out.push((i + 1, lines(dev.0)));
     }
-    Ok(out)
+    Ok((all.len(), out))
 }
 
 /// A glyph in the direction of its line: x from left to right, y the baseline.
@@ -183,6 +192,7 @@ fn lines(mut glyphs: Vec<G>) -> PageText {
         }
         page.text.push('\n');
     }
+    page.text.pop(); // no line break after the last line
     page
 }
 
@@ -211,7 +221,7 @@ mod tests {
             g(20.0, 120.0, "e"),
             g(0.0, 140.0, "\u{fffd}"),
         ]);
-        assert_eq!(p.text, "ab   c\nd e\n\u{fffd}\n");
+        assert_eq!(p.text, "ab   c\nd e\n\u{fffd}");
         assert_eq!((p.chars, p.unknown), (5, 1));
     }
 

@@ -12,6 +12,8 @@ Es gelten die Regeln aus [AGENTS.md von Runnel](https://github.com/runnelhq/runn
 | Lint | `make lint` (Clippy auch für `x86_64-pc-windows-msvc`: `rustup target add x86_64-pc-windows-msvc`) |
 | Formatieren | `make fmt` |
 | Fuzzing | `make fuzz FUZZ_ITERATIONS=20000` |
+| Benchmark | `make bench` |
+| Testdateien neu erzeugen | `python3 scripts/testdata.py` (LibreOffice, Chromium, reportlab, pypdf …); danach `make test` |
 | Lizenzen und Schwachstellen | `make deny` |
 
 **Vor jedem Push:** `make lint` und `make test` grün.
@@ -24,8 +26,10 @@ Es gelten die Regeln aus [AGENTS.md von Runnel](https://github.com/runnelhq/runn
 | `src/guard.rs` | Vorprüfung mit `lopdf`: Laden mit Kennwort und Grenzen, jeden Stream mit Grenze entpacken, Inhalts-Streams prüfen; liefert die bereinigte Fassung für `hayro` |
 | `src/text.rs` | Text je Seite mit `hayro-interpret` und eigener Zeilenbildung |
 | `src/info.rs` | Action `pdf.info` |
-| `tests/` | `info.rs` (Dateien, Kennwörter, Ablehnungen, präparierte Dateien), `fuzz.rs`, `with_runnel.rs`; Helfer in `common/` |
-| `testdata/` | selbst erzeugte PDFs, Herkunft in `testdata/README.md` |
+| `src/extract.rs` | `pdf.text` als Action und Transform |
+| `src/pages.rs` | Auswahl von Seiten (`1-3,7`, `10-`) |
+| `tests/` | `info.rs` (Dateien, Kennwörter, Ablehnungen, präparierte Dateien), `text.rs`, `fuzz.rs`, `bench.rs`, `with_runnel.rs`; Helfer in `common/` |
+| `testdata/` | selbst erzeugte PDFs, Herkunft in `testdata/README.md`, Erzeuger `scripts/testdata.py` |
 | `docs/MACHBARKEIT.md` | Befund P13-0 |
 
 ## Regeln
@@ -33,7 +37,7 @@ Es gelten die Regeln aus [AGENTS.md von Runnel](https://github.com/runnelhq/runn
 - **Nie eine Datei an `hayro` ohne `guard::open`:** `hayro` hat keine eigenen Grenzen für Verschachtelung und
   Entpacken; es liest nur `Checked::clean_bytes()`, und nur innerhalb von `limits::with_stack`.
 - **Bibliotheken für PDF fest pinnen** (`=`); ein Update von `hayro-*` mit `make fuzz FUZZ_ITERATIONS=20000` prüfen.
-- **Testdateien nur selbst erzeugt**, ohne echte Daten; Herkunft in `testdata/README.md` eintragen. Bösartige
-  Dateien erzeugen die Tests (`tests/common/mod.rs`).
+- **Testdateien nur selbst erzeugt**, ohne echte Daten; Herkunft in `testdata/README.md`, Erzeugung in
+  `scripts/testdata.py`. Bösartige Dateien erzeugen die Tests (`tests/common/mod.rs`).
 - **Fehlermeldungen** englisch, mit dem Pfad wie im Workflow, ohne Interna der Bibliotheken.
 - **Commits und PRs deutsch**, Format `<Schritt>: <Inhalt>`, z. B. `P13a2: …`; der PR schließt sein Issue.

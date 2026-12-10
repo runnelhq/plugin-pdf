@@ -79,6 +79,41 @@ links:
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("1 pages without text, probably a scan"), "{out}");
 
+    // the pipeline of the README: file.list → pdf.text → core.calculate → core.to-result
+    std::fs::copy(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/three-pages.pdf"),
+        p.dir.join("in").join("three-pages.pdf"),
+    )
+    .unwrap();
+    p.write_file("pipelines/invoices.pipeline.yaml", INVOICES);
+    p.write_file(
+        "workflows/invoices.workflow.yaml",
+        r#"kind: Workflow
+apiVersion: runnel/v1
+outputs:
+  - name: FOUND
+    value: "{{ join(map(results.invoices.output.records, #.name + ':' + string(#.page) + ':' + (#.number ?? '-') + ':' + (#.total ?? '-')), '|') }}"
+actions:
+  - id: start
+    type: core.start
+  - id: invoices
+    type: core.run-pipeline
+    with:
+      pipeline: invoices
+links:
+  - { from: start, to: invoices }
+"#,
+    );
+    let (out, code) = p.validate();
+    assert_eq!(code, 0, "{out}");
+    let (out, code) = p.run("workflows/invoices.workflow.yaml", &[]);
+    assert_eq!(code, 0, "{out}");
+    // pdfa-3.pdf has no invoice number, the scan no text
+    assert!(
+        out.contains(r#"output FOUND = "pdfa-3.pdf:1:-:1.234,47|scan.pdf:1:-:-|three-pages.pdf:1:RE-2026-0815:-""#),
+        "{out}"
+    );
+
     // a missing file fails the step with a readable message
     let (out, code) = p.run("workflows/info.workflow.yaml", &["FILE=in/missing.pdf"]);
     assert_ne!(code, 0, "{out}");
@@ -86,17 +121,51 @@ links:
 
     // The reference reaches the catalog of the editor (GET /api/v1/catalog of runnel serve).
     let catalog = catalog_of(&p);
-    let d = catalog["actions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|d| d["type"] == "pdf.info")
-        .unwrap_or_else(|| panic!("pdf.info not in the catalog"));
-    assert!(
-        d["errors"].is_string() && d["outputs"].is_array() && d["limits"].is_array(),
-        "{d}"
-    );
+    for (list, typ) in [
+        ("actions", "pdf.info"),
+        ("actions", "pdf.text"),
+        ("transforms", "pdf.text"),
+    ] {
+        let d = catalog[list]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|d| d["type"] == typ)
+            .unwrap_or_else(|| panic!("{typ} not in the {list} of the catalog"));
+        assert!(
+            d["errors"].is_string() && d["outputs"].is_array() && d["limits"].is_array(),
+            "{d}"
+        );
+        assert_eq!(d["records"].is_string(), list == "transforms", "{typ}: {d}");
+    }
 }
+
+const INVOICES: &str = r#"kind: Pipeline
+apiVersion: runnel/v1
+transforms:
+  - id: files
+    type: file.list
+    with:
+      folder: in
+      pattern: "*.pdf"
+  - id: text
+    type: pdf.text
+    with:
+      field: path
+      pages: "1"
+  - id: fields
+    type: core.calculate
+    with:
+      fields:
+        - { name: number, value: '{{ record.text matches `Rechnungsnummer:\s*\S` ? replaceRegex(record.text, `(?s).*Rechnungsnummer:\s*(\S+).*`, "$1") : nil }}' }
+        - { name: total, value: '{{ record.text matches `Gesamtbetrag\s+[\d.,]+ €` ? replaceRegex(record.text, `(?s).*Gesamtbetrag\s+([\d.,]+) €.*`, "$1") : nil }}' }
+  - id: result
+    type: core.to-result
+links:
+  - { from: files, to: text }
+  - { from: text, to: fields }
+  - { from: fields, to: result }
+"#;
 
 /// Starts runnel serve for the project and returns its catalog.
 fn catalog_of(p: &Project) -> serde_json::Value {

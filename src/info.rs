@@ -92,8 +92,8 @@ fn run(call: &Call, c: InfoConfig) -> Result<Info, Error> {
 pub fn inspect(data: &[u8], password: &str, name: &str, cancel: &Cancel) -> Result<Info, String> {
     let mut checked = guard::open(data, password, name, cancel)?;
     let mut info = describe(&checked);
-    let pages = text::pages(checked.clean_bytes()?, cancel)?;
-    info.text_pages = pages.iter().filter(|p| p.has_text()).count();
+    let (_, pages) = text::pages(checked.clean_bytes()?, cancel, |_| true)?;
+    info.text_pages = pages.iter().filter(|(_, p)| p.has_text()).count();
     info.has_text = info.text_pages > 0;
     Ok(info)
 }

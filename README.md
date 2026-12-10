@@ -12,7 +12,7 @@ Machbarkeitsprüfung in [docs/MACHBARKEIT.md](docs/MACHBARKEIT.md).
 | | |
 |---|---|
 | Namensraum | `pdf` |
-| Bausteine | Action `pdf.info`; geplant für v0.1.0: `pdf.text`, `pdf.attachments`, `pdf.form-read`; danach Bearbeiten: `pdf.merge`, `pdf.split`, `pdf.pages`, `pdf.encrypt`, `pdf.decrypt`, `pdf.metadata`, `pdf.stamp`, `pdf.form-fill` |
+| Bausteine | Actions `pdf.info` und `pdf.text`, Transform `pdf.text`; geplant für v0.1.0: `pdf.attachments`, `pdf.form-read`; danach Bearbeiten: `pdf.merge`, `pdf.split`, `pdf.pages`, `pdf.encrypt`, `pdf.decrypt`, `pdf.metadata`, `pdf.stamp`, `pdf.form-fill` |
 | Später | Erzeugen mit Typst (`pdf.output`, `pdf.render`), E-Rechnung in der PDF erkennen |
 | Runnel | Dateinamen nach ADR 0032; die Datei `pdf.plugin.yaml` verlangt `requires: ">=1.0"` |
 | Lizenz | MIT |
@@ -70,6 +70,77 @@ zurückführen.
 Fehler: Datei fehlt, ist keine PDF oder beschädigt, Kennwort fehlt oder ist falsch, eine Grenze ist überschritten.
 Die Meldung nennt den Pfad wie im Workflow, z. B. `wrong password for in/invoice.pdf`.
 
+## `pdf.text`
+
+Liest den Text der Seiten, als Action für eine Datei und als Transform für viele (z. B. nach `file.list`).
+
+**Zeilen:** Zeichen auf derselben Grundlinie bilden eine Zeile, von links nach rechts. Eine Lücke von mehr als 0,12
+Schriftgröße wird zum Leerzeichen, eine von mehr als 1,5 Schriftgröße zu drei Leerzeichen (Spalten).
+- Ligaturen wie `ﬁ` werden zu ihren Buchstaben.
+- Gedrehte Seiten und gedrehter Text werden in Leserichtung gelesen.
+- Umbrochene Tabellenzellen stehen auf mehreren Zeilen.
+- Ein Scan ergibt leeren Text, keinen Fehler; ob eine Datei Text hat, sagt `pdf.info`.
+
+### Action
+
+| Feld | Bedeutung |
+|---|---|
+| `path` | Datei, relativ zum Projektordner (Pflicht) |
+| `password` | Kennwort zum Öffnen (Secret) |
+| `pages` | Seiten, z. B. `1-3,7` oder `2-` (bis zum Ende); leer für alle. Seiten hinter dem Ende fallen weg (mit Warnung im Log) |
+| `maxChars` | höchstens so viele Zeichen Text, Vorgabe und Grenze 1.000.000; der Rest wird abgeschnitten (`truncated: true`, Warnung im Log) |
+
+Ergebnis: `pageCount` (Seiten der Datei), `pages` (Liste mit `page` und `text` der gelesenen Seiten), `text` (alle
+gelesenen Seiten, getrennt durch eine Leerzeile) und `truncated`.
+
+### Transform
+
+Liest für jeden eingehenden Datensatz die Datei aus einem Feld und gibt **einen Datensatz je Seite** weiter: die
+Felder des Eingangs mit `page` und `text` (vorhandene Felder dieses Namens werden ersetzt).
+
+| Feld | Bedeutung |
+|---|---|
+| `field` | Feld mit dem Pfad, Vorgabe `path` (passt zu `file.list`) |
+| `password`, `pages` | wie bei der Action, für jede Datei |
+| `maxChars` | höchstens so viele Zeichen je Seite (Vorgabe und Grenze 1.000.000) |
+
+Eine Datei, die sich nicht lesen lässt (fehlt, keine PDF, beschädigt, falsches Kennwort, Grenze), geht mit ihrem
+Datensatz auf den Fehler-Link; ohne Fehler-Link hält die Pipeline an. Der Transform kann mit `copies:` parallel
+laufen.
+
+Beispiel: Rechnungsnummer und Gesamtbetrag aus der ersten Seite aller PDFs im Ordner `in/`:
+
+```yaml
+kind: Pipeline
+apiVersion: runnel/v1
+transforms:
+  - id: files
+    type: file.list
+    with:
+      folder: in
+      pattern: "*.pdf"
+  - id: text
+    type: pdf.text
+    with:
+      field: path
+      pages: "1"
+  - id: fields
+    type: core.calculate
+    with:
+      fields:
+        - { name: number, value: '{{ record.text matches `Rechnungsnummer:\s*\S` ? replaceRegex(record.text, `(?s).*Rechnungsnummer:\s*(\S+).*`, "$1") : nil }}' }
+        - { name: total, value: '{{ record.text matches `Gesamtbetrag\s+[\d.,]+ €` ? replaceRegex(record.text, `(?s).*Gesamtbetrag\s+([\d.,]+) €.*`, "$1") : nil }}' }
+  - id: result
+    type: core.to-result
+links:
+  - { from: files, to: text }
+  - { from: text, to: fields }
+  - { from: fields, to: result }
+```
+
+`replaceRegex` gibt ohne Treffer den ganzen Text zurück; deshalb prüft `matches` vorher, ob die Angabe auf der Seite
+steht, sonst wird das Feld `nil`.
+
 ## Grenzen
 
 Jede Datei wird vor dem Lesen geprüft (Befund in [docs/MACHBARKEIT.md](docs/MACHBARKEIT.md#bösartige-und-kaputte-dateien)):
@@ -109,9 +180,10 @@ Das Rust-SDK kommt als Git-Tag (`v0.3.1`, siehe `Cargo.toml`); die Bibliotheken 
 |---|---|
 | Tests (Dateien aus `testdata/`, Kennwörter, Ablehnungen, präparierte Dateien) | `make test` |
 | Lint (rustfmt, Clippy für Linux- und Windows-Code) | `make lint` |
+| Benchmark (Seiten je Sekunde von `pdf.text`) | `make bench` |
 | Zufällig veränderte Dateien (wöchentlich in der CI mit 200.000 Durchläufen) | `make fuzz FUZZ_ITERATIONS=20000` |
 | Lizenzen und Schwachstellen | `make deny` |
 | Release-Archiv mit Lizenzhinweisen und `SHA256SUMS` | `make dist`; Release: Tag `v0.1.0` (Workflow `release.yml`) |
-| Test gegen Runnel (Workflow mit `pdf.info`, Katalog des Editors) | `make runnel-test RUNNEL_BIN=../runnel/bin/runnel` |
+| Test gegen Runnel (Workflows mit `pdf.info`, Pipeline `file.list` → `pdf.text`, Katalog des Editors) | `make runnel-test RUNNEL_BIN=../runnel/bin/runnel` |
 
-Herkunft der Testdateien: [testdata/README.md](testdata/README.md).
+Herkunft der Testdateien: [testdata/README.md](testdata/README.md); neu erzeugen mit `scripts/testdata.py`.

@@ -5,11 +5,16 @@
 - Action `pdf.info`: Seitenzahl, Version, Metadaten (Titel, Autor, Zeitpunkte als RFC 3339 …), Verschlüsselung,
   PDF/A-Stufe, ob die Seiten lesbaren Text haben (`hasText`, `textPages`; `false` bei Scans), Zahl der
   Formularfelder und Anhänge, XFA und JavaScript. Kennwort zum Öffnen über `password` (Secret).
+- `pdf.text` als Action (Text je Seite und ganz, Auswahl `pages` wie `1-3,7`, `maxChars`) und als Transform (ein
+  Datensatz je Seite für jede Datei aus einem Feld, z. B. nach `file.list`; nicht lesbare Dateien auf den
+  Fehler-Link; parallel mit `copies:`). Zeilen aus den Zeichen der Seite: Spalten durch drei Leerzeichen,
+  Ligaturen aufgelöst, gedrehte Seiten in Leserichtung.
 - Grenzen für jede Datei vor dem Lesen: 200 MB, 10.000 Seiten, 2.000.000 Objekte, 64 MB je entpacktem Stream und
   512 MB zusammen, Inhalts-Streams mit höchstens 1.000.000 Operatoren und `q` höchstens 64 tief. Gelesen wird in
   einem eigenen Thread; ein Panic einer Bibliothek beendet nur den Aufruf.
 - Machbarkeitsprüfung (P13-0) in `docs/MACHBARKEIT.md`: Rust allein, Text mit `hayro-interpret`, Bearbeiten mit
   `lopdf`.
 - Rust-SDK `v0.3.1`, `serde` 1.0.230 (1.0.229 ist zurückgezogen); `lopdf` 0.48.0, `hayro-interpret` 0.7.0, `hayro-syntax` 0.7.2, `kurbo` 0.13.1 (fest gepinnt).
+- Erzeuger der Testdateien (`scripts/testdata.py`), Benchmark (`make bench`).
 - Fuzz-Ziel aus zufällig veränderten Testdateien (`make fuzz`, wöchentlich in der CI); Test gegen Runnel mit
   Workflow und Katalog des Editors (`make runnel-test`).
