@@ -12,7 +12,7 @@ fn with_runnel() {
         return;
     };
     std::fs::create_dir_all(p.dir.join("in")).unwrap();
-    for name in ["pdfa-3.pdf", "scan.pdf"] {
+    for name in ["pdfa-3.pdf", "scan.pdf", "stamp-rgba.png"] {
         std::fs::copy(
             concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/").to_string() + name,
             p.dir.join("in").join(name),
@@ -336,6 +336,60 @@ links:
     assert_eq!(code, 0, "{out}");
     assert!(out.contains(r#"output PROTECT = "true|false|Gescannt""#), "{out}");
 
+    // stamps: a date from an expression in the text, an image on the first page
+    p.write_file(
+        "workflows/stamp.workflow.yaml",
+        r##"kind: Workflow
+apiVersion: runnel/v1
+outputs:
+  - name: STAMP
+    value: "{{ results.logo.output.stamped }}|{{ results.check.output.text }}"
+actions:
+  - id: start
+    type: core.start
+  - id: paid
+    type: pdf.stamp
+    with:
+      path: in/pdfa-3.pdf
+      text: "PAID {{ formatDate(now(), 'yyyy') }}"
+      font: helvetica-bold
+      color: "#c00000"
+      position: top-right
+      output: out/paid.pdf
+  - id: logo
+    type: pdf.stamp
+    with:
+      path: out/paid.pdf
+      image: in/stamp-rgba.png
+      width: 100
+      position: bottom-left
+      pages: "1"
+      output: out/paid.pdf
+      ifExists: replace
+  - id: check
+    type: pdf.text
+    with:
+      path: out/paid.pdf
+      pages: "1"
+links:
+  - { from: start, to: paid }
+  - { from: paid, to: logo }
+  - { from: logo, to: check }
+"##,
+    );
+    let (out, code) = p.validate();
+    assert_eq!(code, 0, "{out}");
+    let (out, code) = p.run("workflows/stamp.workflow.yaml", &[]);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.contains(r#"output STAMP = "1|"#) && out.contains("PAID 20"),
+        "{out}"
+    );
+    assert!(
+        out.contains("in/pdfa-3.pdf is PDF/A, which needs embedded fonts"),
+        "{out}"
+    );
+
     // a missing file fails the step with a readable message
     let (out, code) = p.run("workflows/info.workflow.yaml", &["FILE=in/missing.pdf"]);
     assert_ne!(code, 0, "{out}");
@@ -356,6 +410,7 @@ links:
         ("actions", "pdf.encrypt"),
         ("actions", "pdf.decrypt"),
         ("actions", "pdf.metadata"),
+        ("actions", "pdf.stamp"),
     ] {
         let d = catalog[list]
             .as_array()

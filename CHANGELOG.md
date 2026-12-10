@@ -24,6 +24,10 @@
 - Schützen und Metadaten: `pdf.encrypt` (AES-256, Kennwort zum Öffnen und des Eigentümers, Rechte für Drucken,
   Kopieren und Ändern), `pdf.decrypt` und `pdf.metadata` (Titel, Autor, Betreff, Stichwörter, Ersteller im
   Info-Dictionary und in XMP gleich; verschlüsselte Dateien bleiben verschlüsselt).
+- Stempel und Wasserzeichen: `pdf.stamp` setzt Text in einer Standardschrift (Helvetica, Times, Courier, auch fett;
+  Zeichen aus Windows-1252) oder ein Bild (PNG mit Transparenz, JPEG) auf ausgewählte Seiten: Lage, Rand, Drehung,
+  Farbe, Deckkraft, über oder unter dem Inhalt, aufrecht auch auf gedrehten Seiten.
+- `flate2` 1.1.11 direkt (PNG für `pdf.stamp` entpacken und packen; dieselbe Version nutzt `lopdf`).
 - `getrandom` 0.4.3 direkt (für den Schlüssel von `pdf.encrypt`; dieselbe Version nutzt `lopdf`).
 - Grenzen für jede Datei vor dem Lesen: 200 MB, 10.000 Seiten, 2.000.000 Objekte, 64 MB je entpacktem Stream und
   512 MB zusammen, Inhalts-Streams mit höchstens 1.000.000 Operatoren und `q` höchstens 64 tief. Gelesen wird in

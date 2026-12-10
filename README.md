@@ -12,7 +12,7 @@ Machbarkeitsprüfung in [docs/MACHBARKEIT.md](docs/MACHBARKEIT.md).
 | | |
 |---|---|
 | Namensraum | `pdf` |
-| Bausteine | Lesen: Actions `pdf.info`, `pdf.text`, `pdf.attachments` und `pdf.form-read`, Transforms `pdf.text` und `pdf.form-read`. Bearbeiten: Actions `pdf.merge`, `pdf.split`, `pdf.pages`, `pdf.encrypt`, `pdf.decrypt` und `pdf.metadata`; geplant `pdf.stamp`, `pdf.form-fill` |
+| Bausteine | Lesen: Actions `pdf.info`, `pdf.text`, `pdf.attachments` und `pdf.form-read`, Transforms `pdf.text` und `pdf.form-read`. Bearbeiten: Actions `pdf.merge`, `pdf.split`, `pdf.pages`, `pdf.encrypt`, `pdf.decrypt`, `pdf.metadata` und `pdf.stamp`; geplant eigene Schriften für `pdf.stamp`, `pdf.form-fill` |
 | Später | Erzeugen mit Typst (`pdf.output`, `pdf.render`), E-Rechnung in der PDF erkennen |
 | Runnel | Dateinamen nach ADR 0032; die Datei `pdf.plugin.yaml` verlangt `requires: ">=1.0"` |
 | Lizenz | MIT |
@@ -360,6 +360,47 @@ angegeben: unverändert; leer (`""`): entfernt. Der Zeitpunkt der Änderung wird
   warnt das Log.
 - Eine verschlüsselte Datei (mit `password` geöffnet) bleibt mit denselben Kennwörtern verschlüsselt.
 
+## Stempel und Wasserzeichen: `pdf.stamp`
+
+Setzt einen Text oder ein Bild auf die Seiten, über den Inhalt oder darunter. Wie oben bleibt der Rest der Datei, eine
+verschlüsselte Datei bleibt verschlüsselt, `output` darf `path` sein. Ergebnis `path`, `pageCount` und `stamped`
+(Zahl der gestempelten Seiten).
+
+| Feld | Bedeutung |
+|---|---|
+| `path`, `password` | Datei (Pflicht) und ihr Kennwort |
+| `text` | Text, mehrere Zeilen mit Zeilenumbruch; Ausdrücke wie `{{ formatDate(now(), 'dd.MM.yyyy') }}` |
+| `image` | stattdessen ein Bild (PNG oder JPEG), relativ zum Projektordner; genau eines von `text` und `image` |
+| `font` | `helvetica` (Vorgabe), `helvetica-bold`, `times`, `times-bold`, `courier`, `courier-bold`: Standardschriften, die jedes Anzeigeprogramm hat; Zeichen aus Windows-1252 (westeuropäische Sprachen, `€`, `–`), andere sind ein Fehler |
+| `size`, `color` | Größe in Punkt (Vorgabe 24) und Farbe wie `#c00000` (Vorgabe schwarz) |
+| `width`, `height` | Größe des Bildes in Punkt (72 je Zoll); eines genügt, das Seitenverhältnis bleibt; ohne: 96 Pixel je Zoll |
+| `opacity` | Deckkraft 0 bis 1 (Vorgabe 1) |
+| `rotate` | Drehung in Grad gegen den Uhrzeigersinn, z. B. `45` für eine Diagonale |
+| `position`, `margin` | `center` (Vorgabe), `top`, `bottom`, `left`, `right`, `top-left` …; Abstand zum Rand in Punkt (Vorgabe 36) |
+| `pages` | Seiten wie `1` oder `2-`; leer: alle |
+| `layer` | `over` (Vorgabe) oder `under`: unter dem Inhalt wie ein Wasserzeichen; verdeckt, wo die Seite einen Hintergrund malt (z. B. Scans) |
+
+Die Lage gilt für die Seite, wie sie angezeigt wird: Auf einer gedrehten Seite steht der Stempel aufrecht oben rechts.
+Bilder mit Transparenz (PNG mit Alpha oder transparenter Palettenfarbe) bleiben transparent; jedes Bild steht nur
+einmal in der Datei, auch auf vielen Seiten. Die Standardschriften werden nicht eingebettet; bei einer PDF/A-Datei
+warnt das Log deshalb, dass das Ergebnis keine PDF/A mehr ist. Eigene Schriften (TTF/OTF) folgen
+([#24](https://github.com/runnelhq/plugin-pdf/issues/24)).
+
+```yaml
+- id: paid
+  type: pdf.stamp
+  with:
+    path: out/rechnung.pdf
+    text: "BEZAHLT {{ formatDate(now(), 'dd.MM.yyyy') }}"
+    font: helvetica-bold
+    color: "#c00000"
+    rotate: 15
+    position: top-right
+    pages: "1"
+    output: out/rechnung.pdf
+    ifExists: replace
+```
+
 ## Grenzen
 
 Jede Datei wird vor dem Lesen geprüft (Befund in [docs/MACHBARKEIT.md](docs/MACHBARKEIT.md#bösartige-und-kaputte-dateien)):
@@ -403,6 +444,6 @@ Das Rust-SDK kommt als Git-Tag (`v0.3.1`, siehe `Cargo.toml`); die Bibliotheken 
 | Zufällig veränderte Dateien durch Lesen und Bearbeiten (wöchentlich in der CI mit 200.000 Durchläufen) | `make fuzz FUZZ_ITERATIONS=20000` |
 | Lizenzen und Schwachstellen | `make deny` |
 | Release-Archiv mit Lizenzhinweisen und `SHA256SUMS` | `make dist`; Release: Tag `v0.1.0` (Workflow `release.yml`) |
-| Test gegen Runnel (Workflows mit `pdf.info`, `pdf.attachments`, `pdf.merge`, `pdf.split`, `pdf.pages`, `pdf.encrypt`, `pdf.metadata` und `pdf.decrypt`, Pipelines mit `pdf.text` und `pdf.form-read`, Katalog des Editors) | `make runnel-test RUNNEL_BIN=../runnel/bin/runnel` |
+| Test gegen Runnel (Workflows mit `pdf.info`, `pdf.attachments`, `pdf.merge`, `pdf.split`, `pdf.pages`, `pdf.encrypt`, `pdf.metadata`, `pdf.decrypt` und `pdf.stamp`, Pipelines mit `pdf.text` und `pdf.form-read`, Katalog des Editors) | `make runnel-test RUNNEL_BIN=../runnel/bin/runnel` |
 
 Herkunft der Testdateien: [testdata/README.md](testdata/README.md); neu erzeugen mit `scripts/testdata.py`.

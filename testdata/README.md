@@ -18,6 +18,8 @@ prüfen nur den Inhalt.
 | `attachments.pdf` | `helvetica.pdf` mit pypdf `add_attachment`: `factur-x.xml` und `Lieferschein Müller.csv` | `attachments` |
 | `form.pdf` | reportlab `acroForm` (Text, Kontrollkästchen, Auswahl) | `formFields` |
 | `owner-password.pdf` | `helvetica.pdf` mit pypdf, AES-256, nur Kennwort des Eigentümers | `encrypted: true` ohne Kennwort |
+| `stamp-rgba.png`, `stamp-palette.png` | Pillow: Rahmen mit Text, halbtransparent; als RGBA und mit Palette und transparenter Farbe | Bilder mit Transparenz für `pdf.stamp` |
+| `stamp.jpg`, `stamp-cmyk.jpg` | Pillow: dasselbe Bild als JPEG in RGB und CMYK | JPEG für `pdf.stamp` |
 | `user-password.pdf` | `helvetica.pdf` mit pypdf, AES-256, Kennwort zum Öffnen `geheim` | Kennwort richtig, falsch, fehlt |
 
 Präparierte, bösartige Dateien (Bomben, tiefe Verschachtelung, Schleifen) erzeugen die Tests selbst

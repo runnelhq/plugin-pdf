@@ -2,7 +2,7 @@
 """Creates the PDF files in testdata/ (see testdata/README.md): one German invoice with
 made-up data, written by several programs, and variants of it.
 
-Needs Python 3 with reportlab, pypdf, pypdfium2 and python-docx, LibreOffice (soffice) and
+Needs Python 3 with reportlab, pypdf, pypdfium2, python-docx and Pillow, LibreOffice (soffice) and
 Node with Playwright (Chromium). The files differ from the ones in the repository in their
 dates and IDs; the tests only rely on their content.
 
@@ -203,6 +203,22 @@ def form():
     c.save()
 
 
+def images():
+    """Small stamp images: PNG with alpha, PNG with palette and transparency, JPEG in RGB and CMYK."""
+    from PIL import Image, ImageDraw
+
+    img = Image.new("RGBA", (120, 60), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((2, 2, 117, 57), radius=10, outline=(192, 0, 0, 255), width=5, fill=(255, 255, 255, 128))
+    d.text((30, 22), "BEZAHLT", fill=(192, 0, 0, 255))
+    img.save(out("stamp-rgba.png"))
+    pal = img.convert("RGB").quantize(colors=8)
+    pal.info["transparency"] = pal.getpixel((0, 0))
+    pal.save(out("stamp-palette.png"), transparency=pal.getpixel((0, 0)))
+    img.convert("RGB").save(out("stamp.jpg"), quality=85)
+    img.convert("RGB").convert("CMYK").save(out("stamp-cmyk.jpg"), quality=85)
+
+
 if __name__ == "__main__":
     chromium()
     reportlab("helvetica.pdf")
@@ -213,4 +229,5 @@ if __name__ == "__main__":
     pdfa()
     pypdf_variants()
     form()
+    images()
     print("\n".join(sorted(f for f in os.listdir(OUT) if f.endswith(".pdf"))))

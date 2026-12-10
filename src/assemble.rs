@@ -194,7 +194,7 @@ fn type_is(o: &Object, t: &[u8]) -> bool {
 }
 
 /// The page with the attributes it inherits from its parents (at most 32 levels).
-fn inherit(doc: &Document, id: ObjectId) -> Dictionary {
+pub fn inherit(doc: &Document, id: ObjectId) -> Dictionary {
     let mut page = doc.get_dictionary(id).cloned().unwrap_or_default();
     let mut parent = page.get(b"Parent").and_then(Object::as_reference).ok();
     let mut seen = HashSet::new();
