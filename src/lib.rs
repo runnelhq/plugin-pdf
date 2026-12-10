@@ -6,6 +6,7 @@ pub mod assemble;
 pub mod attachments;
 pub mod extract;
 pub mod fill;
+pub mod flatten;
 pub mod fontfile;
 pub mod fonts;
 pub mod form;

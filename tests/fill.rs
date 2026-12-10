@@ -310,3 +310,69 @@ fn refusals() {
     }
     assert!(!Path::new(&out).exists(), "nothing is written");
 }
+
+fn page_text(c: &Client, path: &str) -> String {
+    call(c, "pdf.text", json!({"path": path})).unwrap()["text"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+#[test]
+fn flatten() {
+    let dir = project("flatten");
+    let c = Client::start(&pdf::plugin());
+    let out = at(&dir, "flat.pdf");
+    let got = call(
+        &c,
+        "pdf.form-fill",
+        json!({"path": "testdata/form-fill.pdf", "values": {"name": "Bäckerei Groß KG", "notiz": "zweite\nZeile", "bezahlt": true, "zahlart": "Bar"},
+               "flatten": true, "output": out}),
+    )
+    .unwrap();
+    assert_eq!(got["filled"], 4);
+    let read = call(&c, "pdf.form-read", json!({"path": out})).unwrap();
+    assert_eq!(read["fields"], json!([]));
+    assert_eq!(call(&c, "pdf.info", json!({"path": out})).unwrap()["formFields"], 0);
+    let text = page_text(&c, &out);
+    for want in ["Bäckerei Groß KG", "zweite", "Zeile", "Bar", "Montage"] {
+        assert!(text.contains(want), "{want}: {text}");
+    }
+    let doc = Document::load(&out).unwrap();
+    assert!(doc.catalog().unwrap().get(b"AcroForm").is_err());
+    let page = doc.get_dictionary(doc.get_pages()[&1]).unwrap();
+    assert!(page.get(b"Annots").is_err(), "no widgets left");
+    let xobjects = page
+        .get(b"Resources")
+        .unwrap()
+        .as_dict()
+        .unwrap()
+        .get(b"XObject")
+        .unwrap()
+        .as_dict()
+        .unwrap();
+    assert_eq!(
+        xobjects.len(),
+        8,
+        "6 fields with one widget and 2 radio buttons: every widget drawn"
+    );
+
+    // a file filled by another program with NeedAppearances and no appearance: drawn first
+    let mut doc = Document::load("testdata/form-fill.pdf").unwrap();
+    let name = widgets(&doc, "name")[0];
+    let w = doc.get_dictionary_mut(name).unwrap();
+    w.set("V", lopdf::text_string("Von außen gesetzt"));
+    w.remove(b"AP");
+    let form = doc.catalog().unwrap().get(b"AcroForm").unwrap().as_reference().unwrap();
+    doc.get_dictionary_mut(form).unwrap().set("NeedAppearances", true);
+    let file = at(&dir, "viewer.pdf");
+    doc.save(&file).unwrap();
+    let out = at(&dir, "viewer-flat.pdf");
+    call(
+        &c,
+        "pdf.form-fill",
+        json!({"path": file, "values": {}, "flatten": true, "output": out}),
+    )
+    .unwrap();
+    assert!(page_text(&c, &out).contains("Von außen gesetzt"));
+}
