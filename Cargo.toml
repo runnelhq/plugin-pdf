@@ -24,6 +24,8 @@ lopdf = { version = "=0.48.0", default-features = false }
 getrandom = "=0.4.3"
 # PNG images of pdf.stamp; the version and features lopdf uses
 flate2 = "=1.1.11"
+# own fonts of pdf.stamp (cmap, widths, metrics); the version hayro-interpret uses
+skrifa = "=0.42.1"
 # Text with positions; only after the check with lopdf (src/guard.rs).
 hayro-interpret = "=0.7.0"
 hayro-syntax = "=0.7.2"

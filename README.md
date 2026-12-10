@@ -12,7 +12,7 @@ Machbarkeitsprüfung in [docs/MACHBARKEIT.md](docs/MACHBARKEIT.md).
 | | |
 |---|---|
 | Namensraum | `pdf` |
-| Bausteine | Lesen: Actions `pdf.info`, `pdf.text`, `pdf.attachments` und `pdf.form-read`, Transforms `pdf.text` und `pdf.form-read`. Bearbeiten: Actions `pdf.merge`, `pdf.split`, `pdf.pages`, `pdf.encrypt`, `pdf.decrypt`, `pdf.metadata` und `pdf.stamp`; geplant eigene Schriften für `pdf.stamp`, `pdf.form-fill` |
+| Bausteine | Lesen: Actions `pdf.info`, `pdf.text`, `pdf.attachments` und `pdf.form-read`, Transforms `pdf.text` und `pdf.form-read`. Bearbeiten: Actions `pdf.merge`, `pdf.split`, `pdf.pages`, `pdf.encrypt`, `pdf.decrypt`, `pdf.metadata` und `pdf.stamp`; geplant `pdf.form-fill` |
 | Später | Erzeugen mit Typst (`pdf.output`, `pdf.render`), E-Rechnung in der PDF erkennen |
 | Runnel | Dateinamen nach ADR 0032; die Datei `pdf.plugin.yaml` verlangt `requires: ">=1.0"` |
 | Lizenz | MIT |
@@ -372,6 +372,7 @@ verschlüsselte Datei bleibt verschlüsselt, `output` darf `path` sein. Ergebnis
 | `text` | Text, mehrere Zeilen mit Zeilenumbruch; Ausdrücke wie `{{ formatDate(now(), 'dd.MM.yyyy') }}` |
 | `image` | stattdessen ein Bild (PNG oder JPEG), relativ zum Projektordner; genau eines von `text` und `image` |
 | `font` | `helvetica` (Vorgabe), `helvetica-bold`, `times`, `times-bold`, `courier`, `courier-bold`: Standardschriften, die jedes Anzeigeprogramm hat; Zeichen aus Windows-1252 (westeuropäische Sprachen, `€`, `–`), andere sind ein Fehler |
+| `fontFile` | stattdessen eine eigene Schrift (TTF oder OTF), relativ zum Projektordner: jedes Zeichen der Schrift geht, z. B. `ő`, `ł`, `→`, `Ж`; die Schrift wird eingebettet |
 | `size`, `color` | Größe in Punkt (Vorgabe 24) und Farbe wie `#c00000` (Vorgabe schwarz) |
 | `width`, `height` | Größe des Bildes in Punkt (72 je Zoll); eines genügt, das Seitenverhältnis bleibt; ohne: 96 Pixel je Zoll |
 | `opacity` | Deckkraft 0 bis 1 (Vorgabe 1) |
@@ -383,8 +384,10 @@ verschlüsselte Datei bleibt verschlüsselt, `output` darf `path` sein. Ergebnis
 Die Lage gilt für die Seite, wie sie angezeigt wird: Auf einer gedrehten Seite steht der Stempel aufrecht oben rechts.
 Bilder mit Transparenz (PNG mit Alpha oder transparenter Palettenfarbe) bleiben transparent; jedes Bild steht nur
 einmal in der Datei, auch auf vielen Seiten. Die Standardschriften werden nicht eingebettet; bei einer PDF/A-Datei
-warnt das Log deshalb, dass das Ergebnis keine PDF/A mehr ist. Eigene Schriften (TTF/OTF) folgen
-([#24](https://github.com/runnelhq/plugin-pdf/issues/24)).
+warnt das Log deshalb, dass das Ergebnis keine PDF/A mehr ist. Eine Schrift aus `fontFile` (bis 20 MB) wird ganz
+eingebettet (Type0 mit `Identity-H` und `ToUnicode`), damit bleibt der Text lesbar und durchsuchbar. Die Lizenz
+der Schrift muss das Einbetten erlauben (`fsType`), sonst ist es ein Fehler; Sammlungen (`.ttc`) und variable
+Schriften mit CFF2 gehen nicht.
 
 ```yaml
 - id: paid

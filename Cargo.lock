@@ -613,6 +613,7 @@ dependencies = [
  "runnel-plugin",
  "serde",
  "serde_json",
+ "skrifa",
 ]
 
 [[package]]

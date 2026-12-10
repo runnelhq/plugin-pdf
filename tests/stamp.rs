@@ -356,3 +356,114 @@ fn refusals() {
     }
     assert!(!Path::new(&out).exists(), "nothing is written");
 }
+
+#[test]
+fn own_fonts() {
+    let dir = project("fonts");
+    let c = Client::start(&pdf::plugin());
+    for (file, subtype, key) in [
+        ("runnel-test-sans.ttf", "CIDFontType2", "FontFile2"),
+        ("runnel-test-sans.otf", "CIDFontType0", "FontFile3"),
+    ] {
+        let out = at(&dir, &format!("{file}.pdf"));
+        let got = call(
+            &c,
+            json!({"path": "testdata/helvetica.pdf", "text": "Łódź ő → Ж\nKOPIE", "fontFile": format!("testdata/{file}"),
+                   "size": 12, "position": "bottom", "margin": 4, "output": out}),
+        )
+        .unwrap();
+        assert_eq!(got["stamped"], 1);
+        let text = &page_texts(&c, &out, "")[0];
+        assert!(text.contains("Łódź ő → Ж") && text.contains("KOPIE"), "{file}: {text}");
+        let doc = Document::load(&out).unwrap();
+        let res = doc
+            .get_dictionary(page(&doc, 1))
+            .unwrap()
+            .get(b"Resources")
+            .unwrap()
+            .as_dict()
+            .unwrap();
+        let font = res.get(b"Font").unwrap().as_dict().unwrap().get(b"RnStamp").unwrap();
+        let font = doc.get_dictionary(font.as_reference().unwrap()).unwrap();
+        assert_eq!(font.get(b"Subtype").unwrap().as_name().unwrap(), b"Type0");
+        assert_eq!(font.get(b"Encoding").unwrap().as_name().unwrap(), b"Identity-H");
+        let cid = font.get(b"DescendantFonts").unwrap().as_array().unwrap()[0]
+            .as_reference()
+            .unwrap();
+        let cid = doc.get_dictionary(cid).unwrap();
+        assert_eq!(
+            cid.get(b"Subtype").unwrap().as_name().unwrap(),
+            subtype.as_bytes(),
+            "{file}"
+        );
+        let descriptor = doc
+            .get_dictionary(cid.get(b"FontDescriptor").unwrap().as_reference().unwrap())
+            .unwrap();
+        let embedded = doc
+            .get_object(descriptor.get(key.as_bytes()).unwrap().as_reference().unwrap())
+            .unwrap();
+        let embedded = embedded.as_stream().unwrap().decompressed_content().unwrap();
+        assert_eq!(
+            embedded,
+            std::fs::read(format!("testdata/{file}")).unwrap(),
+            "{file}: embedded whole"
+        );
+        // widths only of the glyphs used: Ł ó d ź space ő → Ж K O P I E
+        assert_eq!(cid.get(b"W").unwrap().as_array().unwrap().len(), 2 * 13, "{file}");
+    }
+    // PDF/A: an embedded font gives no warning
+    let out = at(&dir, "pdfa.pdf");
+    call(
+        &c,
+        json!({"path": "testdata/pdfa-3.pdf", "text": "ő", "fontFile": "testdata/runnel-test-sans.ttf", "output": out}),
+    )
+    .unwrap();
+    assert!(!c.log_contains("PDF/A"), "no warning with an embedded font");
+
+    let broken = at(&dir, "broken.ttf");
+    let mut data = std::fs::read("testdata/runnel-test-sans.ttf").unwrap();
+    data.truncate(200);
+    std::fs::write(&broken, &data).unwrap();
+    let restricted = at(&dir, "restricted.ttf");
+    let mut data = std::fs::read("testdata/runnel-test-sans.ttf").unwrap();
+    let os2 = table_offset(&data, b"OS/2");
+    data[os2 + 8..os2 + 10].copy_from_slice(&[0, 2]); // fsType: restricted licence
+    std::fs::write(&restricted, &data).unwrap();
+    for (config, want) in [
+        (json!({"text": "€", "fontFile": "testdata/runnel-test-sans.ttf"}), ""),
+        (
+            json!({"text": "中", "fontFile": "testdata/runnel-test-sans.ttf"}),
+            "does not have the character '中'",
+        ),
+        (
+            json!({"text": "A", "fontFile": "testdata/missing.ttf"}),
+            "file not found",
+        ),
+        (
+            json!({"text": "A", "fontFile": "testdata/stamp.jpg"}),
+            "is not a TrueType or OpenType font",
+        ),
+        (json!({"text": "A", "fontFile": broken}), "broken.ttf"),
+        (json!({"text": "A", "fontFile": restricted}), "does not allow embedding"),
+        (json!({"text": "ő"}), "set fontFile"),
+    ] {
+        let mut v = config.clone();
+        v["path"] = json!("testdata/helvetica.pdf");
+        v["output"] = json!(at(&dir, "refused.pdf"));
+        v["ifExists"] = json!("replace");
+        match call(&c, v) {
+            Ok(_) => assert!(want.is_empty(), "{config}"),
+            Err(e) => assert!(!want.is_empty() && e.contains(want), "{config}: {e}"),
+        }
+    }
+}
+
+/// Where a table of a TrueType font starts.
+fn table_offset(font: &[u8], tag: &[u8; 4]) -> usize {
+    let n = u16::from_be_bytes([font[4], font[5]]) as usize;
+    (0..n)
+        .map(|i| 12 + 16 * i)
+        .find(|&r| &font[r..r + 4] == tag)
+        .map(|r| u32::from_be_bytes(font[r + 8..r + 12].try_into().unwrap()) as usize)
+        .unwrap()
+}

@@ -5,6 +5,7 @@ pub mod arrange;
 pub mod assemble;
 pub mod attachments;
 pub mod extract;
+pub mod fontfile;
 pub mod fonts;
 pub mod form;
 pub mod guard;

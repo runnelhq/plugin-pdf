@@ -26,7 +26,9 @@
   Info-Dictionary und in XMP gleich; verschlüsselte Dateien bleiben verschlüsselt).
 - Stempel und Wasserzeichen: `pdf.stamp` setzt Text in einer Standardschrift (Helvetica, Times, Courier, auch fett;
   Zeichen aus Windows-1252) oder ein Bild (PNG mit Transparenz, JPEG) auf ausgewählte Seiten: Lage, Rand, Drehung,
-  Farbe, Deckkraft, über oder unter dem Inhalt, aufrecht auch auf gedrehten Seiten.
+  Farbe, Deckkraft, über oder unter dem Inhalt, aufrecht auch auf gedrehten Seiten. Mit `fontFile` eine eigene
+  Schrift (TTF/OTF), eingebettet und lesbar, für jedes Zeichen der Schrift.
+- `skrifa` 0.42.1 direkt (Schriften für `pdf.stamp` lesen; dieselbe Version nutzt `hayro-interpret`).
 - `flate2` 1.1.11 direkt (PNG für `pdf.stamp` entpacken und packen; dieselbe Version nutzt `lopdf`).
 - `getrandom` 0.4.3 direkt (für den Schlüssel von `pdf.encrypt`; dieselbe Version nutzt `lopdf`).
 - Grenzen für jede Datei vor dem Lesen: 200 MB, 10.000 Seiten, 2.000.000 Objekte, 64 MB je entpacktem Stream und

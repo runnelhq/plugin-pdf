@@ -1,4 +1,4 @@
-//! pdf.stamp: text in a standard font or a PNG/JPEG image on pages, over or under the content,
+//! pdf.stamp: text in a standard or an embedded font, or a PNG/JPEG image on pages, over or under the content,
 //! placed in the reading direction of each page (also when it is rotated).
 
 use std::f64::consts::PI;
@@ -9,6 +9,7 @@ use runnel_plugin::{Action, Call, Config, Error, OutputField, Reference, categor
 use serde::{Deserialize, Serialize};
 
 use crate::assemble::inherit;
+use crate::fontfile::{self, FontFile};
 use crate::fonts::{self, Standard};
 use crate::image;
 use crate::limits;
@@ -36,6 +37,10 @@ pub struct StampConfig {
         default = "helvetica"
     )]
     pub font: String,
+    /// TrueType or OpenType font file instead of font, relative to the project folder or absolute;
+    /// embedded, for every character it has
+    #[runnel(example = "assets/NotoSans-Regular.ttf")]
+    pub font_file: String,
     /// Size of the text in points
     #[runnel(default = "24")]
     pub size: f64,
@@ -82,6 +87,7 @@ impl Default for StampConfig {
             text: String::new(),
             image: String::new(),
             font: "helvetica".into(),
+            font_file: String::new(),
             size: 24.0,
             color: "#000000".into(),
             opacity: 1.0,
@@ -116,18 +122,20 @@ pub fn action() -> Action<StampConfig> {
                 .output(out("output.path", "string", "Path of the new file as given in output"))
                 .output(out("output.pageCount", "integer", "Number of pages of the new file"))
                 .output(out("output.stamped", "integer", "Number of pages stamped"))
-                .errors("Fails when the file or the image does not exist, is not a PDF or not a PNG or JPEG image, is damaged, needs a password that is missing or wrong, or exceeds a limit; when not exactly one of text and image is set, the text has a character the standard fonts do not have, a value is out of range or pages names a page the file does not have; and with ifExists: fail (the default) when output exists. Nothing is written then.")
+                .errors("Fails when the file, the image or the font file does not exist, is not a PDF, not a PNG or JPEG image or not a TrueType or OpenType font that may be embedded, is damaged, needs a password that is missing or wrong, or exceeds a limit; when not exactly one of text and image is set, the text has a character the font does not have, a value is out of range or pages names a page the file does not have; and with ifExists: fail (the default) when output exists. Nothing is written then.")
                 .limit("Files up to 200 MB, checked like in pdf.info; the rest of the file is kept, an encrypted file stays encrypted with the same passwords.")
-                .limit("Text only in the standard fonts with the characters of Windows-1252 (Western European languages, € and –); size between 1 and 1,000 points.")
+                .limit("The standard fonts have the characters of Windows-1252 (Western European languages, € and –); for others set fontFile. Size between 1 and 1,000 points.")
+                .limit("Font files up to 20 MB, embedded whole; no font collections (.ttc) and no variable fonts with CFF2 outlines.")
                 .limit("Images up to 50 MB and 25,000,000 pixels (e.g. 5000 × 5000); PNG without interlacing, JPEG in grey, RGB or CMYK."),
         )
 }
 
-/// What is drawn: lines of WinAnsi text in a font, or an image with its size in points.
+/// What is drawn: lines of text (the codes of the font and the width per 1000 of the size), or an
+/// image with its size in points.
 enum Mark {
     Text {
-        lines: Vec<Vec<u8>>,
-        font: Standard,
+        lines: Vec<(Vec<u8>, f64)>,
+        font: TextFont,
     },
     Image {
         img: Box<image::Image>,
@@ -136,9 +144,22 @@ enum Mark {
     },
 }
 
+enum TextFont {
+    Standard(Standard),
+    File(Box<FontFile>),
+}
+
 fn run(call: &Call, c: StampConfig) -> Result<StampOutput, Error> {
-    let stamp = prepare(&call.project_dir, &c)?;
-    let text = matches!(stamp.mark, Mark::Text { .. });
+    // fonts and images from outside are read in the thread that catches panics
+    let (dir, config) = (call.project_dir.clone(), c.clone());
+    let stamp = limits::with_stack(move || prepare(&dir, &config))?;
+    let standard = matches!(
+        stamp.mark,
+        Mark::Text {
+            font: TextFont::Standard(_),
+            ..
+        }
+    );
     let (written, (stamped, pdfa)) = rewrite(call, (&c.path, &c.password, &c.output, &c.if_exists), move |doc, _| {
         let pdfa = crate::info::is_pdfa(doc);
         let state = doc.encryption_state.clone();
@@ -149,7 +170,7 @@ fn run(call: &Call, c: StampConfig) -> Result<StampOutput, Error> {
         }
         Ok((stamped, pdfa))
     })?;
-    if pdfa && text && stamped > 0 {
+    if pdfa && standard && stamped > 0 {
         call.log.warn(format_args!(
             "{} is PDF/A, which needs embedded fonts; the standard font of the stamp is not embedded, so {} is no longer PDF/A",
             c.path, c.output
@@ -205,28 +226,45 @@ pub fn prepare(project_dir: &str, c: &StampConfig) -> Result<Stamp, String> {
 fn mark(project_dir: &str, c: &StampConfig) -> Result<Mark, String> {
     match (c.text.trim().is_empty(), c.image.trim().is_empty()) {
         (false, true) => {
-            let font = fonts::standard(&c.font)
-                .ok_or_else(|| format!("font {:?} is not one of the standard fonts", c.font))?;
             if !(1.0..=1000.0).contains(&c.size) {
                 return Err(format!("size must be between 1 and 1000, not {}", c.size));
             }
+            if !c.font_file.trim().is_empty() {
+                let path = limits::resolve(project_dir, &c.font_file)?;
+                let data = read_file(&path, &c.font_file, fontfile::MAX_BYTES)?;
+                let mut font = FontFile::read(data, &c.font_file)?;
+                let lines = c.text.lines().map(|l| font.encode(l)).collect::<Result<_, _>>()?;
+                return Ok(Mark::Text {
+                    lines,
+                    font: TextFont::File(Box::new(font)),
+                });
+            }
+            let font = fonts::standard(&c.font)
+                .ok_or_else(|| format!("font {:?} is not one of the standard fonts", c.font))?;
             let lines = c
                 .text
                 .lines()
                 .map(|l| {
-                    l.chars()
+                    let codes = l
+                        .chars()
                         .map(|ch| {
-                            fonts::win_ansi(ch)
-                                .ok_or_else(|| format!("text: the standard fonts do not have the character {ch:?}"))
+                            fonts::win_ansi(ch).ok_or_else(|| {
+                                format!("text: the standard fonts do not have the character {ch:?}; set fontFile")
+                            })
                         })
-                        .collect()
+                        .collect::<Result<Vec<u8>, String>>()?;
+                    let width = codes.iter().map(|c| f64::from(font.width(*c))).sum();
+                    Ok((codes, width))
                 })
-                .collect::<Result<_, _>>()?;
-            Ok(Mark::Text { lines, font })
+                .collect::<Result<_, String>>()?;
+            Ok(Mark::Text {
+                lines,
+                font: TextFont::Standard(font),
+            })
         }
         (true, false) => {
             let path = limits::resolve(project_dir, &c.image)?;
-            let data = read_image(&path, &c.image)?;
+            let data = read_file(&path, &c.image, 50 * 1024 * 1024)?;
             let img = image::read(&data, &c.image)?;
             let (pw, ph) = (f64::from(img.width) * 0.75, f64::from(img.height) * 0.75);
             let (width, height) = match (c.width > 0.0, c.height > 0.0) {
@@ -246,17 +284,16 @@ fn mark(project_dir: &str, c: &StampConfig) -> Result<Mark, String> {
     }
 }
 
-/// Reads an image file of at most 50 MB.
-fn read_image(path: &std::path::Path, name: &str) -> Result<Vec<u8>, String> {
-    const MAX: u64 = 50 * 1024 * 1024;
+/// Reads a file of the project of at most `max` bytes.
+fn read_file(path: &std::path::Path, name: &str, max: u64) -> Result<Vec<u8>, String> {
     let len = std::fs::metadata(path)
         .map_err(|_| format!("cannot read {name}: file not found"))?
         .len();
-    if len > MAX {
+    if len > max {
         return Err(format!(
             "{name} is too large ({}, at most {})",
             limits::size(len),
-            limits::size(MAX)
+            limits::size(max)
         ));
     }
     std::fs::read(path).map_err(|_| format!("cannot read {name}"))
@@ -322,7 +359,10 @@ fn stamp(doc: &mut Document, mark: &Mark, style: &Style, selection: &Pages) -> R
         state,
     };
     match mark {
-        Mark::Text { font, .. } => {
+        Mark::Text {
+            font: TextFont::Standard(font),
+            ..
+        } => {
             shared.font = Some(doc.add_object(Dictionary::from_iter([
                 ("Type", Object::Name(b"Font".to_vec())),
                 ("Subtype", Object::Name(b"Type1".to_vec())),
@@ -330,6 +370,10 @@ fn stamp(doc: &mut Document, mark: &Mark, style: &Style, selection: &Pages) -> R
                 ("Encoding", Object::Name(b"WinAnsiEncoding".to_vec())),
             ])));
         }
+        Mark::Text {
+            font: TextFont::File(font),
+            ..
+        } => shared.font = Some(font.add_to(doc)?),
         Mark::Image { img, .. } => {
             let mut image = img.image.clone();
             if let Some(alpha) = &img.alpha {
@@ -432,11 +476,8 @@ fn draw(
         .unwrap_or_default();
     let gs = add_resource(doc, &mut resources, b"ExtGState", shared.state);
     let (bw, bh) = match mark {
-        Mark::Text { lines, font } => {
-            let widest = lines
-                .iter()
-                .map(|l| text_width(font, l, style.size))
-                .fold(0.0, f64::max);
+        Mark::Text { lines, .. } => {
+            let widest = lines.iter().map(|l| l.1 * style.size / 1000.0).fold(0.0, f64::max);
             (widest, style.size * (1.2 * (lines.len().max(1) as f64 - 1.0) + 1.0))
         }
         Mark::Image { width, height, .. } => (*width, *height),
@@ -462,13 +503,17 @@ fn draw(
     ];
     match mark {
         Mark::Text { lines, font } => {
+            let format = match font {
+                TextFont::Standard(_) => StringFormat::Literal,
+                TextFont::File(_) => StringFormat::Hexadecimal,
+            };
             let f = add_resource(doc, &mut resources, b"Font", shared.font.unwrap_or_default());
             let [r, g, b] = style.color;
             ops.push(Operation::new("rg", vec![real(r), real(g), real(b)]));
             ops.push(Operation::new("BT", vec![]));
             ops.push(Operation::new("Tf", vec![Object::Name(f), real(style.size)]));
-            for (i, line) in lines.iter().enumerate() {
-                let lw = text_width(font, line, style.size);
+            for (i, (line, width)) in lines.iter().enumerate() {
+                let lw = width * style.size / 1000.0;
                 let x = match style.anchor.0 {
                     -1 => -bw / 2.0,
                     1 => bw / 2.0 - lw,
@@ -479,10 +524,7 @@ fn draw(
                     "Tm",
                     vec![real(1.0), real(0.0), real(0.0), real(1.0), real(x), real(y)],
                 ));
-                ops.push(Operation::new(
-                    "Tj",
-                    vec![Object::String(line.clone(), StringFormat::Literal)],
-                ));
+                ops.push(Operation::new("Tj", vec![Object::String(line.clone(), format)]));
             }
             ops.push(Operation::new("ET", vec![]));
         }
@@ -520,10 +562,6 @@ fn number(v: f64) -> Object {
     }
 }
 
-fn text_width(font: &Standard, line: &[u8], size: f64) -> f64 {
-    line.iter().map(|c| f64::from(font.width(*c))).sum::<f64>() * size / 1000.0
-}
-
 /// Adds the object under a free name to a kind of resources (Font, XObject …) and returns the name.
 fn add_resource(doc: &Document, resources: &mut Dictionary, kind: &[u8], id: ObjectId) -> Vec<u8> {
     let mut sub = resources
@@ -554,11 +592,16 @@ mod tests {
         for bad in ["red", "#fff", "#gg0000", "#c000000"] {
             assert!(parse_color(bad).is_err(), "{bad}");
         }
-        let h = fonts::standard("helvetica").unwrap();
-        let text: Vec<u8> = "Bezahlt €".chars().map(|c| fonts::win_ansi(c).unwrap()).collect();
+        let width = |font: &str, text: &str| {
+            let font = fonts::standard(font).unwrap();
+            text.chars()
+                .map(|c| f64::from(font.width(fonts::win_ansi(c).unwrap())))
+                .sum::<f64>()
+                / 100.0
+        };
         // values from reportlab
-        assert!((text_width(&h, &text, 10.0) - 41.69).abs() < 0.001);
-        assert!((text_width(&fonts::standard("times").unwrap(), &text, 10.0) - 38.05).abs() < 0.001);
+        assert!((width("helvetica", "Bezahlt €") - 41.69).abs() < 0.001);
+        assert!((width("times", "Bezahlt €") - 38.05).abs() < 0.001);
         assert_eq!(fonts::standard("courier").unwrap().width(b'i'), 600);
         assert_eq!(fonts::win_ansi('ő'), None);
         assert_eq!(fonts::win_ansi('–'), Some(0x96));

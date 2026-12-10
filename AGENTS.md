@@ -34,11 +34,12 @@ Es gelten die Regeln aus [AGENTS.md von Runnel](https://github.com/runnelhq/runn
 | `src/protect.rs` | Actions `pdf.encrypt` (AES-256, R6) und `pdf.decrypt`; `rewrite`: geprüfte Datei ändern und neu schreiben |
 | `src/metadata.rs` | Action `pdf.metadata`: Info-Dictionary und XMP gleich setzen |
 | `src/stamp.rs` | Action `pdf.stamp`: Text oder Bild je Seite, Lage in Leserichtung (auch bei `/Rotate`), über oder unter dem Inhalt |
+| `src/fontfile.rs` | Eigene Schrift (TTF/OTF) mit `skrifa` prüfen, Zeichen zu Glyphen, einbetten als Type0 mit `ToUnicode` |
 | `src/fonts.rs`, `src/image.rs` | Breiten der Standardschriften und WinAnsi (aus den AFM von reportlab); PNG und JPEG lesen mit Grenzen, Alpha als SMask |
 | `src/output.rs` | Dateien schreiben über eine temporäre Datei, `ifExists` |
 | `src/attachments.rs` | Action `pdf.attachments`: Anhänge finden, Namen bereinigen, schreiben mit `ifExists` |
 | `tests/` | `info.rs` (Dateien, Kennwörter, Ablehnungen, präparierte Dateien), `text.rs`, `attachments.rs`, `form.rs`, `edit.rs`, `protect.rs`, `stamp.rs`, `fuzz.rs`, `bench.rs`, `with_runnel.rs`; Helfer und präparierte Dateien in `common/` |
-| `testdata/` | selbst erzeugte PDFs und Bilder, Herkunft in `testdata/README.md`, Erzeuger `scripts/testdata.py` |
+| `testdata/` | selbst erzeugte PDFs, Bilder und Schriften, Herkunft in `testdata/README.md`, Erzeuger `scripts/testdata.py` |
 | `docs/MACHBARKEIT.md` | Befund P13-0 |
 
 ## Regeln
