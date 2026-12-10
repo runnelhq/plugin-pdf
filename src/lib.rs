@@ -5,8 +5,10 @@ pub mod arrange;
 pub mod assemble;
 pub mod attachments;
 pub mod extract;
+pub mod fonts;
 pub mod form;
 pub mod guard;
+pub mod image;
 pub mod info;
 pub mod limits;
 pub mod merge;
@@ -15,6 +17,7 @@ pub mod output;
 pub mod pages;
 pub mod protect;
 pub mod split;
+pub mod stamp;
 pub mod text;
 
 use runnel_plugin::Plugin;
@@ -37,5 +40,6 @@ pub fn plugin() -> Plugin {
     p.action(protect::encrypt_action());
     p.action(protect::decrypt_action());
     p.action(metadata::action());
+    p.action(stamp::action());
     p
 }

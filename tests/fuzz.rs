@@ -10,6 +10,7 @@ mod common;
 use std::time::{Duration, Instant};
 
 use pdf::assemble::Pick;
+use pdf::stamp::StampConfig;
 use runnel_plugin::Cancel;
 
 /// xorshift64*: enough randomness for mutations, the same on every platform.
@@ -90,6 +91,59 @@ fn mutate(rng: &mut Rng, data: &mut Vec<u8>) {
     }
 }
 
+/// Stamps for every file: text turned on the first page, an image under all pages.
+fn stamps() -> Vec<pdf::stamp::Stamp> {
+    let dir = env!("CARGO_MANIFEST_DIR");
+    let text = StampConfig {
+        text: "Bezahlt €\nam 10.12.2026".into(),
+        rotate: 33.0,
+        opacity: 0.5,
+        pages: "1".into(),
+        ..Default::default()
+    };
+    let image = StampConfig {
+        image: "testdata/stamp-palette.png".into(),
+        layer: "under".into(),
+        position: "bottom-right".into(),
+        ..Default::default()
+    };
+    vec![
+        pdf::stamp::prepare(dir, &text).unwrap(),
+        pdf::stamp::prepare(dir, &image).unwrap(),
+    ]
+}
+
+/// PNG and JPEG images changed at random: read or refused, never a crash.
+#[test]
+fn random_images() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata");
+    let corpus: Vec<Vec<u8>> = ["stamp-rgba.png", "stamp-palette.png", "stamp.jpg", "stamp-cmyk.jpg"]
+        .iter()
+        .map(|f| std::fs::read(format!("{dir}/{f}")).unwrap())
+        .collect();
+    let iterations: usize = std::env::var("RUNNEL_FUZZ_ITERATIONS")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(200);
+    let mut rng = Rng(0x1a9e | 1);
+    let (mut ok, mut refused, mut panics) = (0, 0, 0);
+    for _ in 0..iterations * 5 {
+        let mut data = corpus[rng.below(corpus.len())].clone();
+        mutate(&mut rng, &mut data);
+        let r = pdf::limits::with_stack(move || pdf::image::read(&data, "x.png").map(|_| ()));
+        match r {
+            Ok(()) => ok += 1,
+            Err(e) if e.contains("internal error") => panics += 1,
+            Err(_) => refused += 1,
+        }
+    }
+    eprintln!(
+        "{} images: {ok} read, {refused} refused, {panics} panics (caught)",
+        iterations * 5
+    );
+    assert_eq!(panics, 0);
+}
+
 #[test]
 fn random_files() {
     let iterations: usize = std::env::var("RUNNEL_FUZZ_ITERATIONS")
@@ -116,12 +170,14 @@ fn random_files() {
     );
     corpus.push(common::attachments());
     corpus.push(common::form(true, false));
+    let stamps = std::sync::Arc::new(stamps());
     let mut rng = Rng(seed | 1);
     let (mut ok, mut refused, mut panics, mut slowest) = (0, 0, 0, Duration::ZERO);
     for i in 0..iterations {
         let mut data = corpus[rng.below(corpus.len())].clone();
         mutate(&mut rng, &mut data);
         let started = Instant::now();
+        let stamps = stamps.clone();
         let r = pdf::limits::with_stack(move || {
             let info = pdf::info::inspect(&data, "", "x.pdf", &Cancel::default())?;
             pdf::attachments::list(&data, "", "x.pdf", "", &Cancel::default())?;
@@ -164,6 +220,12 @@ fn random_files() {
             ]);
             pdf::metadata::set(&mut doc, &values, 0)?;
             pdf::assemble::save(&mut doc)?;
+            // a stamp of text and one of an image
+            for stamp in stamps.iter() {
+                let mut doc = checked.doc.clone();
+                stamp.apply(&mut doc)?;
+                pdf::assemble::save(&mut doc)?;
+            }
             // the key of AES-256 takes long without optimization: every tenth file
             if i % 10 == 0 {
                 let mut doc = checked.doc.clone();

@@ -22,6 +22,8 @@ runnel-plugin = { git = "https://github.com/runnelhq/sdk-rust", tag = "v0.3.1" }
 lopdf = { version = "=0.48.0", default-features = false }
 # random key of pdf.encrypt; the version lopdf uses for its salts
 getrandom = "=0.4.3"
+# PNG images of pdf.stamp; the version and features lopdf uses
+flate2 = "=1.1.11"
 # Text with positions; only after the check with lopdf (src/guard.rs).
 hayro-interpret = "=0.7.0"
 hayro-syntax = "=0.7.2"
