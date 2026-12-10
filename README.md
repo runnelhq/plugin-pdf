@@ -12,7 +12,7 @@ Machbarkeitsprüfung in [docs/MACHBARKEIT.md](docs/MACHBARKEIT.md).
 | | |
 |---|---|
 | Namensraum | `pdf` |
-| Bausteine | Actions `pdf.info` und `pdf.text`, Transform `pdf.text`; geplant für v0.1.0: `pdf.attachments`, `pdf.form-read`; danach Bearbeiten: `pdf.merge`, `pdf.split`, `pdf.pages`, `pdf.encrypt`, `pdf.decrypt`, `pdf.metadata`, `pdf.stamp`, `pdf.form-fill` |
+| Bausteine | Actions `pdf.info`, `pdf.text` und `pdf.attachments`, Transform `pdf.text`; geplant für v0.1.0: `pdf.form-read`; danach Bearbeiten: `pdf.merge`, `pdf.split`, `pdf.pages`, `pdf.encrypt`, `pdf.decrypt`, `pdf.metadata`, `pdf.stamp`, `pdf.form-fill` |
 | Später | Erzeugen mit Typst (`pdf.output`, `pdf.render`), E-Rechnung in der PDF erkennen |
 | Runnel | Dateinamen nach ADR 0032; die Datei `pdf.plugin.yaml` verlangt `requires: ">=1.0"` |
 | Lizenz | MIT |
@@ -61,7 +61,7 @@ Ergebnis (`results.<id>.output`):
 | `textPages` | integer | Zahl der Seiten mit lesbarem Text |
 | `formFields` | integer | Zahl der Formularfelder |
 | `xfa` | boolean | XFA-Formular (kann `pdf.form-read` nicht lesen) |
-| `attachments` | integer | Zahl eingebetteter Dateien |
+| `attachments` | integer | Zahl eingebetteter Dateien, des Dokuments und an Seiten (wie `pdf.attachments`) |
 | `javascript` | boolean | ob die Datei JavaScript enthält; es wird nie ausgeführt |
 
 „Lesbarer Text“ heißt: mindestens drei Zeichen, und höchstens jedes zehnte Zeichen lässt sich nicht auf Unicode
@@ -141,6 +141,58 @@ links:
 `replaceRegex` gibt ohne Treffer den ganzen Text zurück; deshalb prüft `matches` vorher, ob die Angabe auf der Seite
 steht, sonst wird das Feld `nil`.
 
+## `pdf.attachments`
+
+Listet die eingebetteten Dateien einer PDF auf und schreibt sie auf Wunsch in einen Ordner. Gefunden werden die
+Dateien des Dokuments (Namensbaum `EmbeddedFiles`) und Anhänge an Seiten (Anmerkungen `FileAttachment`); eine
+Datei, auf die beides zeigt, kommt einmal.
+
+| Feld | Bedeutung |
+|---|---|
+| `path` | Datei, relativ zum Projektordner (Pflicht) |
+| `password` | Kennwort zum Öffnen (Secret) |
+| `pattern` | nur Anhänge, deren Name passt, mit `*` und `?`, ohne Rücksicht auf Groß/klein, z. B. `*.xml`; leer für alle |
+| `folder` | Ordner zum Schreiben, relativ zum Projektordner; wird angelegt. Leer: nur auflisten |
+| `ifExists` | wenn eine Datei im Ordner existiert: `replace`, `skip` (Pfad `null`) oder `fail` (Vorgabe), geprüft bevor etwas geschrieben wird |
+
+Ergebnis `attachments`, je Datei:
+
+| Feld | Typ | Bedeutung |
+|---|---|---|
+| `name` | string | Name, wie ihn die PDF angibt |
+| `description` | string | Beschreibung, sonst `null` |
+| `mimeType` | string | Art des Inhalts, z. B. `text/xml`, sonst `null` |
+| `size` | integer | Größe in Bytes (gezählt am Inhalt) |
+| `created`, `modified` | datetime | Zeitpunkte, sonst `null` |
+| `relationship` | string | Beziehung zum Dokument (`AFRelationship`), z. B. `Alternative`, `Data`, `Source`; sonst `null` |
+| `associated` | boolean | ob das Dokument die Datei als zugehörig nennt (`AF`), wie bei E-Rechnungen |
+| `page` | integer | Seite eines Anhangs an einer Seite, `null` für Dateien des Dokuments |
+| `path` | string | Pfad der geschriebenen Datei; `null` ohne `folder` oder bei `skip` |
+
+**Namen zum Schreiben** werden bereinigt, denn sie stammen aus der Datei:
+- Nur der letzte Teil eines Pfades zählt (`../../x.txt` wird zu `x.txt`).
+- Zeichen, die Windows nicht erlaubt, und Steuerzeichen werden zu `_`.
+- Reservierte Namen wie `CON` oder `COM1` bekommen ein `_` vorangestellt.
+- Namen haben höchstens 200 Zeichen.
+- Gleiche Namen bekommen ` (2)`, ` (3)` … (ohne Rücksicht auf Groß/klein).
+
+`name` im Ergebnis bleibt der Name aus der PDF. Geschrieben wird über eine temporäre Datei im Ordner.
+
+Beispiel: die XML einer E-Rechnung (ZUGFeRD, Factur-X) ablegen. Eine eigene Erkennung der E-Rechnung gibt es
+nicht ([#12](https://github.com/runnelhq/plugin-pdf/issues/12)); die Datei heißt `factur-x.xml`,
+`zugferd-invoice.xml` oder `xrechnung.xml`.
+
+```yaml
+  - id: xml
+    type: pdf.attachments
+    with:
+      path: in/invoice.pdf
+      pattern: "*.xml"
+      folder: out/xml
+```
+
+Anhänge, die selbst PDFs mit Anhängen sind, werden nicht weiter entpackt.
+
 ## Grenzen
 
 Jede Datei wird vor dem Lesen geprüft (Befund in [docs/MACHBARKEIT.md](docs/MACHBARKEIT.md#bösartige-und-kaputte-dateien)):
@@ -184,6 +236,6 @@ Das Rust-SDK kommt als Git-Tag (`v0.3.1`, siehe `Cargo.toml`); die Bibliotheken 
 | Zufällig veränderte Dateien (wöchentlich in der CI mit 200.000 Durchläufen) | `make fuzz FUZZ_ITERATIONS=20000` |
 | Lizenzen und Schwachstellen | `make deny` |
 | Release-Archiv mit Lizenzhinweisen und `SHA256SUMS` | `make dist`; Release: Tag `v0.1.0` (Workflow `release.yml`) |
-| Test gegen Runnel (Workflows mit `pdf.info`, Pipeline `file.list` → `pdf.text`, Katalog des Editors) | `make runnel-test RUNNEL_BIN=../runnel/bin/runnel` |
+| Test gegen Runnel (Workflows mit `pdf.info` und `pdf.attachments`, Pipeline `file.list` → `pdf.text`, Katalog des Editors) | `make runnel-test RUNNEL_BIN=../runnel/bin/runnel` |
 
 Herkunft der Testdateien: [testdata/README.md](testdata/README.md); neu erzeugen mit `scripts/testdata.py`.

@@ -114,6 +114,61 @@ links:
         "{out}"
     );
 
+    // pdf.attachments writes the XML of an e-invoice-like file into a folder
+    std::fs::copy(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/attachments.pdf"),
+        p.dir.join("in").join("attachments.pdf"),
+    )
+    .unwrap();
+    p.write_file(
+        "workflows/xml.workflow.yaml",
+        r#"kind: Workflow
+apiVersion: runnel/v1
+outputs:
+  - name: XML
+    value: "{{ results.xml.output.attachments[0].name }} {{ results.xml.output.attachments[0].size }} {{ results.xml.output.attachments[0].path }}"
+actions:
+  - id: start
+    type: core.start
+  - id: xml
+    type: pdf.attachments
+    with:
+      path: in/attachments.pdf
+      pattern: "*.xml"
+      folder: out/xml
+  - id: read
+    type: file.read
+    with:
+      path: "{{ results.xml.output.attachments[0].path }}"
+links:
+  - { from: start, to: xml }
+  - { from: xml, to: read }
+"#,
+    );
+    let (out, code) = p.validate();
+    assert_eq!(code, 0, "{out}");
+    let (out, code) = p.run("workflows/xml.workflow.yaml", &[]);
+    assert_eq!(code, 0, "{out}");
+    let written = std::path::Path::new("out").join("xml").join("factur-x.xml");
+    // the log shows outputs as JSON: \ of Windows paths doubled
+    let shown = written.display().to_string().replace('\\', "\\\\");
+    assert!(
+        out.contains(&format!("output XML = \"factur-x.xml 121 {shown}\"")),
+        "{out}"
+    );
+    assert!(
+        std::fs::read_to_string(p.dir.join(&written))
+            .unwrap()
+            .contains("CrossIndustryInvoice")
+    );
+    // a second run fails: the file exists (ifExists: fail)
+    let (out, code) = p.run("workflows/xml.workflow.yaml", &[]);
+    assert_ne!(code, 0, "{out}");
+    assert!(
+        out.contains("factur-x.xml exists in out/xml; set ifExists to replace or skip"),
+        "{out}"
+    );
+
     // a missing file fails the step with a readable message
     let (out, code) = p.run("workflows/info.workflow.yaml", &["FILE=in/missing.pdf"]);
     assert_ne!(code, 0, "{out}");
@@ -125,6 +180,7 @@ links:
         ("actions", "pdf.info"),
         ("actions", "pdf.text"),
         ("transforms", "pdf.text"),
+        ("actions", "pdf.attachments"),
     ] {
         let d = catalog[list]
             .as_array()

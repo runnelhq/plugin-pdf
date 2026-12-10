@@ -69,7 +69,7 @@ pub fn action() -> Action<InfoConfig> {
                 .output(out("output.textPages", "integer", "Number of pages with such text"))
                 .output(out("output.formFields", "integer", "Number of form fields"))
                 .output(out("output.xfa", "boolean", "Whether the form is an XFA form, which pdf.form-read cannot read"))
-                .output(out("output.attachments", "integer", "Number of embedded files"))
+                .output(out("output.attachments", "integer", "Number of embedded files, of the document and attached to pages"))
                 .output(out("output.javascript", "boolean", "Whether the file contains JavaScript; it is never run"))
                 .errors("Fails when the file does not exist, is not a PDF, is damaged, needs a password that is missing or wrong, or exceeds a limit.")
                 .limit("Files up to 200 MB with at most 10,000 pages and 2,000,000 objects.")
@@ -130,17 +130,14 @@ fn describe(checked: &Checked) -> Info {
         pdfa: catalog.and_then(|c| pdfa(doc, c)),
         form_fields: form.map_or(0, |f| form_fields(doc, f)),
         xfa: form.is_some_and(|f| f.has(b"XFA")),
-        attachments: catalog
-            .and_then(|c| dict_at(doc, c, b"Names"))
-            .and_then(|n| dict_at(doc, n, b"EmbeddedFiles"))
-            .map_or(0, |t| name_tree_len(doc, t)),
+        attachments: crate::attachments::count(doc),
         javascript: doc.objects.values().any(|o| has_javascript(o, 0)),
         ..Info::default()
     }
 }
 
 /// The dictionary under key, direct or referenced.
-fn dict_at<'a>(doc: &'a Document, d: &'a Dictionary, key: &[u8]) -> Option<&'a Dictionary> {
+pub fn dict_at<'a>(doc: &'a Document, d: &'a Dictionary, key: &[u8]) -> Option<&'a Dictionary> {
     d.get(key)
         .and_then(|o| doc.dereference(o))
         .and_then(|(_, o)| o.as_dict())
@@ -226,30 +223,10 @@ fn form_fields(doc: &Document, form: &Dictionary) -> usize {
     count
 }
 
-fn refs(list: Option<&Object>) -> Vec<ObjectId> {
+pub fn refs(list: Option<&Object>) -> Vec<ObjectId> {
     list.and_then(|l| l.as_array().ok())
         .map(|a| a.iter().filter_map(|o| o.as_reference().ok()).collect())
         .unwrap_or_default()
-}
-
-/// Number of entries of a name tree.
-fn name_tree_len(doc: &Document, root: &Dictionary) -> usize {
-    let mut stack = vec![(root.clone(), 0u32)];
-    let (mut seen, mut count) = (HashSet::new(), 0);
-    while let Some((node, depth)) = stack.pop() {
-        count += node.get(b"Names").and_then(Object::as_array).map_or(0, |n| n.len() / 2);
-        if depth >= 32 {
-            continue;
-        }
-        for kid in refs(node.get(b"Kids").ok()) {
-            if seen.insert(kid) {
-                if let Ok(d) = doc.get_dictionary(kid) {
-                    stack.push((d.clone(), depth + 1));
-                }
-            }
-        }
-    }
-    count
 }
 
 /// Whether an object contains a JavaScript action (/S /JavaScript or a /JS entry); nesting is

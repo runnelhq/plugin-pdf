@@ -1,8 +1,9 @@
-//! Shared by the tests: crafted PDFs from outside that must not crash the plugin.
+//! Shared by the tests: crafted PDFs from outside that must not crash the plugin, and a PDF
+//! with attachments of every kind.
 
 #![allow(dead_code)]
 
-use lopdf::{Stream, dictionary};
+use lopdf::{Dictionary, Document, Object, Stream, dictionary};
 
 /// A PDF with the given objects (1 is the catalog) and a correct cross-reference table.
 pub fn pdf(objects: &[Vec<u8>]) -> Vec<u8> {
@@ -145,4 +146,98 @@ fn compressed(content: &str) -> Vec<u8> {
 /// Path of a file in testdata/.
 pub fn testdata(name: &str) -> String {
     format!("{}/testdata/{name}", env!("CARGO_MANIFEST_DIR"))
+}
+
+/// A file specification with its embedded file.
+fn spec(doc: &mut Document, name: &str, content: &[u8], extra: Dictionary, params: Dictionary) -> Object {
+    let mut file = Stream::new(
+        dictionary! {"Type" => "EmbeddedFile", "Params" => params},
+        content.to_vec(),
+    );
+    file.compress().unwrap();
+    let file = doc.add_object(file);
+    let mut d = dictionary! {
+        "Type" => "Filespec",
+        "F" => Object::string_literal(name),
+        "UF" => Object::string_literal(name),
+        "EF" => dictionary! {"F" => file, "UF" => file},
+    };
+    d.extend(&extra);
+    Object::Reference(doc.add_object(d))
+}
+
+/// One page; the document has factur-x.xml (Alternative, in AF) and evil names in its name
+/// tree, the page two attachment annotations, one of them the XML again.
+pub fn attachments() -> Vec<u8> {
+    let mut doc = Document::with_version("1.7");
+    let xml = spec(
+        &mut doc,
+        "factur-x.xml",
+        b"<?xml version='1.0'?><rsm:CrossIndustryInvoice/>",
+        dictionary! {"AFRelationship" => "Alternative", "Desc" => Object::string_literal("Factur-X invoice")},
+        dictionary! {"CreationDate" => Object::string_literal("D:20261210143005+01'00'"), "ModDate" => Object::string_literal("D:20261211080000Z"), "Size" => 46},
+    );
+    if let Object::Reference(id) = xml {
+        let ef = doc
+            .get_dictionary(id)
+            .unwrap()
+            .get(b"EF")
+            .unwrap()
+            .as_dict()
+            .unwrap()
+            .get(b"F")
+            .unwrap()
+            .as_reference()
+            .unwrap();
+        doc.get_object_mut(ef)
+            .unwrap()
+            .as_stream_mut()
+            .unwrap()
+            .dict
+            .set("Subtype", Object::Name(b"text/xml".to_vec()));
+    }
+    let evil = spec(&mut doc, "../../evil.txt", b"x", dictionary! {}, dictionary! {});
+    let con = spec(&mut doc, "CON", b"con", dictionary! {}, dictionary! {});
+    let twice = spec(&mut doc, "factur-x.XML", b"<other/>", dictionary! {}, dictionary! {});
+    let on_page = spec(
+        &mut doc,
+        "Notiz:1.txt",
+        "Prüfvermerk".as_bytes(),
+        dictionary! {},
+        dictionary! {},
+    );
+    let annot = |fs: Object| {
+        Object::Dictionary(
+            dictionary! {"Type" => "Annot", "Subtype" => "FileAttachment", "Rect" => vec![0.into(), 0.into(), 10.into(), 10.into()], "FS" => fs},
+        )
+    };
+    let pages_id = doc.new_object_id();
+    let content = doc.add_object(Stream::new(dictionary! {}, b"BT ET".to_vec()));
+    let page = doc.add_object(dictionary! {
+        "Type" => "Page", "Parent" => pages_id, "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+        "Contents" => content, "Annots" => vec![annot(on_page), annot(xml.clone())],
+    });
+    doc.objects.insert(
+        pages_id,
+        Object::Dictionary(dictionary! {"Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1}),
+    );
+    // a name tree with a kid, as larger files have
+    let kid = doc.add_object(dictionary! {"Names" => vec![
+        Object::string_literal("3"), con, Object::string_literal("4"), twice,
+    ]});
+    let tree = dictionary! {"Kids" => vec![
+        Object::Reference(doc.add_object(dictionary! {"Names" => vec![
+            Object::string_literal("1"), xml.clone(), Object::string_literal("2"), evil,
+        ]})),
+        Object::Reference(kid),
+    ]};
+    let catalog = doc.add_object(dictionary! {
+        "Type" => "Catalog", "Pages" => pages_id,
+        "Names" => dictionary! {"EmbeddedFiles" => tree},
+        "AF" => vec![xml],
+    });
+    doc.trailer.set("Root", catalog);
+    let mut out = Vec::new();
+    doc.save_to(&mut out).unwrap();
+    out
 }

@@ -1,6 +1,7 @@
 //! The Runnel plugin pdf: reads and edits PDF files. Files from outside pass `guard::open`
 //! first (limits, see README); text comes from hayro-interpret, everything else from lopdf.
 
+pub mod attachments;
 pub mod extract;
 pub mod guard;
 pub mod info;
@@ -19,5 +20,6 @@ pub fn plugin() -> Plugin {
     p.action(info::action());
     p.action(extract::action());
     p.transform(extract::transform());
+    p.action(attachments::action());
     p
 }
