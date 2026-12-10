@@ -1,10 +1,10 @@
-# Runnel-Plugin "pdf". Ziele: make build | test | lint | fmt | fuzz | deny | dist | notices | runnel-test
+# Runnel-Plugin "pdf". Ziele: make build | test | lint | fmt | bench | fuzz | deny | dist | notices | runnel-test
 # Runnel für die Tests gegen den Host, z. B. RUNNEL_BIN=../runnel/bin/runnel
 RUNNEL_BIN     ?=
 FUZZ_ITERATIONS ?= 2000
 WINDOWS_TARGET := x86_64-pc-windows-msvc
 
-.PHONY: build test lint fmt fuzz deny dist notices runnel-test clean
+.PHONY: build test lint fmt bench fuzz deny dist notices runnel-test clean
 
 ## build: Plugin für dieses System nach target/release/ bauen
 build:
@@ -23,6 +23,10 @@ lint:
 ## fmt: Quelltext formatieren
 fmt:
 	cargo fmt
+
+## bench: Seiten je Sekunde von pdf.text als Action und Transform (ohne Runnel)
+bench:
+	cargo test --release --test bench -- --ignored --nocapture
 
 ## fuzz: zufällig veränderte PDFs aus testdata/ lesen (FUZZ_ITERATIONS Läufe, wöchentlich in der CI)
 fuzz:

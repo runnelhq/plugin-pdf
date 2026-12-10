@@ -1,8 +1,9 @@
 # Testdateien
 
 Alle Dateien sind selbst erzeugt (Machbarkeitsprüfung P13-0, 2026-12-10) und enthalten nur erfundene Daten. Die
-Rechnungen sind deutsch: Umlaute, `€`, Beträge wie `1.234,47`, Tabellen. Die Erzeuger selbst kommen mit P13a2
-(Zeilenbildung) ins Repository; bis dahin beschreibt diese Liste, wie jede Datei entstand.
+Rechnungen sind deutsch: Umlaute, `€`, Beträge wie `1.234,47`, Tabellen. Erzeugt werden sie mit
+`scripts/testdata.py` (Voraussetzungen dort); neu erzeugte Dateien unterscheiden sich nur in Datum und IDs, die Tests
+prüfen nur den Inhalt.
 
 | Datei | Erzeugt mit | Wofür |
 |---|---|---|
