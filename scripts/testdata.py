@@ -2,7 +2,7 @@
 """Creates the PDF files in testdata/ (see testdata/README.md): one German invoice with
 made-up data, written by several programs, and variants of it.
 
-Needs Python 3 with reportlab, pypdf, pypdfium2, python-docx and Pillow, LibreOffice (soffice) and
+Needs Python 3 with reportlab, pypdf, pypdfium2, python-docx, Pillow and fontTools, LibreOffice (soffice) and
 Node with Playwright (Chromium). The files differ from the ones in the repository in their
 dates and IDs; the tests only rely on their content.
 
@@ -219,6 +219,57 @@ def images():
     img.convert("RGB").convert("CMYK").save(out("stamp-cmyk.jpg"), quality=85)
 
 
+def fonts():
+    """Two self-made fonts with box glyphs (the shapes do not matter, the tests read the text): TrueType
+    outlines (TTF) and CFF outlines (OTF), for ASCII and some characters outside of Windows-1252."""
+    from fontTools.fontBuilder import FontBuilder
+    from fontTools.pens.t2CharStringPen import T2CharStringPen
+    from fontTools.pens.ttGlyphPen import TTGlyphPen
+
+    chars = [chr(c) for c in range(0x21, 0x7f)] + list("äöüßÄÖÜ€őŐłŁóź→Ж")
+    names = [".notdef", "space"] + ["u%04X" % ord(c) for c in chars]
+    widths = {".notdef": 500, "space": 250}
+    for i, c in enumerate(chars):
+        widths["u%04X" % ord(c)] = 400 + (i * 37) % 300
+
+    def box(pen, w):
+        pen.moveTo((50, 0))
+        pen.lineTo((50, 700))
+        pen.lineTo((w - 50, 700))
+        pen.lineTo((w - 50, 0))
+        pen.closePath()
+
+    for cff in (False, True):
+        fb = FontBuilder(1000, isTTF=not cff)
+        fb.setupGlyphOrder(names)
+        cmap = {32: "space"}
+        cmap.update({ord(c): "u%04X" % ord(c) for c in chars})
+        fb.setupCharacterMap(cmap)
+        if cff:
+            charstrings = {}
+            for n in names:
+                pen = T2CharStringPen(widths[n], None)
+                if n != "space":
+                    box(pen, widths[n])
+                charstrings[n] = pen.getCharString()
+            fb.setupCFF("RunnelTestSans-CFF", {"FullName": "Runnel Test Sans CFF"}, charstrings, {})
+        else:
+            glyphs = {}
+            for n in names:
+                pen = TTGlyphPen(None)
+                if n != "space":
+                    box(pen, widths[n])
+                glyphs[n] = pen.glyph()
+            fb.setupGlyf(glyphs)
+        fb.setupHorizontalMetrics({n: (widths[n], 50) for n in names})
+        fb.setupHorizontalHeader(ascent=800, descent=-200)
+        family = "Runnel Test Sans" + (" CFF" if cff else "")
+        fb.setupNameTable({"familyName": family, "styleName": "Regular"})
+        fb.setupOS2(sTypoAscender=800, sTypoDescender=-200, usWinAscent=800, usWinDescent=200)
+        fb.setupPost()
+        fb.save(out("runnel-test-sans.otf" if cff else "runnel-test-sans.ttf"))
+
+
 if __name__ == "__main__":
     chromium()
     reportlab("helvetica.pdf")
@@ -230,4 +281,5 @@ if __name__ == "__main__":
     pypdf_variants()
     form()
     images()
+    fonts()
     print("\n".join(sorted(f for f in os.listdir(OUT) if f.endswith(".pdf"))))

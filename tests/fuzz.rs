@@ -249,3 +249,40 @@ fn random_files() {
     }
     eprintln!("{iterations} files: {ok} read, {refused} refused, {panics} panics (caught); slowest {slowest:?}");
 }
+
+/// TrueType and OpenType fonts changed at random: read, used and embedded or refused, never a crash.
+#[test]
+fn random_fonts() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata");
+    let corpus: Vec<Vec<u8>> = ["runnel-test-sans.ttf", "runnel-test-sans.otf"]
+        .iter()
+        .map(|f| std::fs::read(format!("{dir}/{f}")).unwrap())
+        .collect();
+    let iterations: usize = std::env::var("RUNNEL_FUZZ_ITERATIONS")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(200);
+    let mut rng = Rng(0xf0e7 | 1);
+    let (mut ok, mut refused, mut panics) = (0, 0, 0);
+    for _ in 0..iterations * 5 {
+        let mut data = corpus[rng.below(corpus.len())].clone();
+        mutate(&mut rng, &mut data);
+        let r = pdf::limits::with_stack(move || {
+            let mut font = pdf::fontfile::FontFile::read(data, "x.ttf")?;
+            font.encode("Łódź ő → Ж AZ az 09")?;
+            let mut doc = lopdf::Document::with_version("1.7");
+            font.add_to(&mut doc)?;
+            Ok(())
+        });
+        match r {
+            Ok(()) => ok += 1,
+            Err(e) if e.contains("internal error") => panics += 1,
+            Err(_) => refused += 1,
+        }
+    }
+    eprintln!(
+        "{} fonts: {ok} used, {refused} refused, {panics} panics (caught)",
+        iterations * 5
+    );
+    assert_eq!(panics, 0);
+}

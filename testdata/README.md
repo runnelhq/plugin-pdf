@@ -20,6 +20,7 @@ prüfen nur den Inhalt.
 | `owner-password.pdf` | `helvetica.pdf` mit pypdf, AES-256, nur Kennwort des Eigentümers | `encrypted: true` ohne Kennwort |
 | `stamp-rgba.png`, `stamp-palette.png` | Pillow: Rahmen mit Text, halbtransparent; als RGBA und mit Palette und transparenter Farbe | Bilder mit Transparenz für `pdf.stamp` |
 | `stamp.jpg`, `stamp-cmyk.jpg` | Pillow: dasselbe Bild als JPEG in RGB und CMYK | JPEG für `pdf.stamp` |
+| `runnel-test-sans.ttf`, `runnel-test-sans.otf` | fontTools `FontBuilder`: Rechtecke als Glyphen mit verschiedenen Breiten für ASCII und `äöüß€őłóź→Ж`, als TrueType und mit CFF | eigene Schriften für `pdf.stamp` |
 | `user-password.pdf` | `helvetica.pdf` mit pypdf, AES-256, Kennwort zum Öffnen `geheim` | Kennwort richtig, falsch, fehlt |
 
 Präparierte, bösartige Dateien (Bomben, tiefe Verschachtelung, Schleifen) erzeugen die Tests selbst
