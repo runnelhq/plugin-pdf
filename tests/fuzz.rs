@@ -236,7 +236,7 @@ fn random_files() {
                     })
                     .collect();
                 let mut doc = checked.doc.clone();
-                if pdf::fill::fill(&mut doc, &values, None, "x.pdf").is_ok() {
+                if pdf::fill::fill(&mut doc, &values, None, "x.pdf", i % 2 == 0).is_ok() {
                     pdf::assemble::save(&mut doc)?;
                 }
             }

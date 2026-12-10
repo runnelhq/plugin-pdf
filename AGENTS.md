@@ -35,6 +35,7 @@ Es gelten die Regeln aus [AGENTS.md von Runnel](https://github.com/runnelhq/runn
 | `src/metadata.rs` | Action `pdf.metadata`: Info-Dictionary und XMP gleich setzen |
 | `src/stamp.rs` | Action `pdf.stamp`: Text oder Bild je Seite, Lage in Leserichtung (auch bei `/Rotate`), über oder unter dem Inhalt |
 | `src/fill.rs` | Action `pdf.form-fill`: Felder mit geerbten Angaben, Werte setzen, Erscheinungsbild von Text und Auswahl zeichnen |
+| `src/flatten.rs` | Formular flatten: Erscheinungsbild jedes Widgets in den Seiteninhalt, Widgets und AcroForm entfernen |
 | `src/fontfile.rs` | Eigene Schrift (TTF/OTF) mit `skrifa` prüfen, Zeichen zu Glyphen, einbetten als Type0 mit `ToUnicode` |
 | `src/fonts.rs`, `src/image.rs` | Breiten der Standardschriften und WinAnsi (aus den AFM von reportlab); PNG und JPEG lesen mit Grenzen, Alpha als SMask |
 | `src/output.rs` | Dateien schreiben über eine temporäre Datei, `ifExists` |

@@ -12,7 +12,7 @@ Machbarkeitsprüfung in [docs/MACHBARKEIT.md](docs/MACHBARKEIT.md).
 | | |
 |---|---|
 | Namensraum | `pdf` |
-| Bausteine | Lesen: Actions `pdf.info`, `pdf.text`, `pdf.attachments` und `pdf.form-read`, Transforms `pdf.text` und `pdf.form-read`. Bearbeiten: Actions `pdf.merge`, `pdf.split`, `pdf.pages`, `pdf.encrypt`, `pdf.decrypt`, `pdf.metadata`, `pdf.stamp` und `pdf.form-fill`; geplant: Formular flatten |
+| Bausteine | Lesen: Actions `pdf.info`, `pdf.text`, `pdf.attachments` und `pdf.form-read`, Transforms `pdf.text` und `pdf.form-read`. Bearbeiten: Actions `pdf.merge`, `pdf.split`, `pdf.pages`, `pdf.encrypt`, `pdf.decrypt`, `pdf.metadata`, `pdf.stamp` und `pdf.form-fill` (auch flatten) |
 | Später | Erzeugen mit Typst (`pdf.output`, `pdf.render`), E-Rechnung in der PDF erkennen |
 | Runnel | Dateinamen nach ADR 0032; die Datei `pdf.plugin.yaml` verlangt `requires: ">=1.0"` |
 | Lizenz | MIT |
@@ -415,6 +415,7 @@ Werte zeigt. Wie oben bleibt der Rest der Datei, eine verschlüsselte Datei blei
 | `path`, `password` | Datei (Pflicht) und ihr Kennwort |
 | `values` | Werte je vollem Feldnamen (Pflicht), so wie `pdf.form-read` sie liefert: Text (Zahlen werden Text), `true`/`false` für Checkboxen, Name der Option für Radio und Auswahl, Liste von Optionen für Listen. Leerer Text bzw. leere Liste leert das Feld. Nicht genannte Felder bleiben |
 | `fontFile` | eigene Schrift (TTF/OTF) für alle gefüllten Felder, eingebettet; für Zeichen außerhalb von Windows-1252 |
+| `flatten` | `true`: nach dem Füllen das Formular in festen Inhalt umwandeln; die Werte bleiben sichtbar und als Text lesbar (`pdf.text`), die Felder sind weg. Mit leerem `values` nur umwandeln |
 
 - **Erscheinungsbild:** Für Text- und Auswahlfelder zeichnet das Plugin Hintergrund und Rahmen (`MK`, `BS`), Text in
   Schrift, Größe und Farbe aus `DA` (Größe 0: passend zur Höhe, kleiner bei langem Text), Ausrichtung (`Q`),
@@ -424,6 +425,9 @@ Werte zeigt. Wie oben bleibt der Rest der Datei, eine verschlüsselte Datei blei
   gezeigt, mit Warnung im Log. Zeichen außerhalb von Windows-1252 sind ein Fehler, außer mit `fontFile`.
 - **Fehler:** Unbekannte Felder (mit Liste der vorhandenen), falscher Typ, Option nicht vorhanden, Text länger als
   `MaxLen` des Felds oder 10.000 Zeichen, Schaltflächen und Signaturfelder. Dann wird nichts geschrieben.
+- **flatten:** Jedes sichtbare Feld wird so in den Seiteninhalt übernommen, wie es erscheint (auch Checkboxen,
+  Radio und Listen); versteckte Felder fallen weg, ebenso das Formular selbst. Felder, die ein Anzeigeprogramm
+  selbst zeichnen müsste (`NeedAppearances`, z. B. von anderen Programmen gefüllt), zeichnet das Plugin vorher.
 - **XFA:** Hat die Datei auch AcroForm-Felder, wird XFA entfernt (Warnung im Log), damit Anzeigeprogramme die
   gefüllten Felder zeigen; reine XFA-Formulare sind ein Fehler. Signaturen werden durch das Füllen ungültig
   (Warnung im Log).

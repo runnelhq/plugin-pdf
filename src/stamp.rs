@@ -478,7 +478,7 @@ fn draw(
         .and_then(|r| doc.dereference(r).ok())
         .and_then(|(_, r)| r.as_dict().ok().cloned())
         .unwrap_or_default();
-    let gs = add_resource(doc, &mut resources, b"ExtGState", shared.state);
+    let gs = add_resource(doc, &mut resources, b"ExtGState", shared.state, "RnStamp");
     let (bw, bh) = match mark {
         Mark::Text { lines, .. } => {
             let widest = lines.iter().map(|l| l.1 * style.size / 1000.0).fold(0.0, f64::max);
@@ -511,7 +511,7 @@ fn draw(
                 TextFont::Standard(_) => StringFormat::Literal,
                 TextFont::File(_) => StringFormat::Hexadecimal,
             };
-            let f = add_resource(doc, &mut resources, b"Font", shared.font.unwrap_or_default());
+            let f = add_resource(doc, &mut resources, b"Font", shared.font.unwrap_or_default(), "RnStamp");
             let [r, g, b] = style.color;
             ops.push(Operation::new("rg", vec![real(r), real(g), real(b)]));
             ops.push(Operation::new("BT", vec![]));
@@ -533,7 +533,13 @@ fn draw(
             ops.push(Operation::new("ET", vec![]));
         }
         Mark::Image { width, height, .. } => {
-            let x = add_resource(doc, &mut resources, b"XObject", shared.image.unwrap_or_default());
+            let x = add_resource(
+                doc,
+                &mut resources,
+                b"XObject",
+                shared.image.unwrap_or_default(),
+                "RnStamp",
+            );
             ops.push(Operation::new(
                 "cm",
                 vec![
@@ -567,17 +573,23 @@ fn number(v: f64) -> Object {
 }
 
 /// Adds the object under a free name to a kind of resources (Font, XObject …) and returns the name.
-fn add_resource(doc: &Document, resources: &mut Dictionary, kind: &[u8], id: ObjectId) -> Vec<u8> {
+pub(crate) fn add_resource(
+    doc: &Document,
+    resources: &mut Dictionary,
+    kind: &[u8],
+    id: ObjectId,
+    prefix: &str,
+) -> Vec<u8> {
     let mut sub = resources
         .get(kind)
         .ok()
         .and_then(|o| doc.dereference(o).ok())
         .and_then(|(_, o)| o.as_dict().ok().cloned())
         .unwrap_or_default();
-    let mut name = b"RnStamp".to_vec();
+    let mut name = prefix.as_bytes().to_vec();
     let mut i = 1;
     while sub.has(&name) && sub.get(&name).and_then(Object::as_reference).ok() != Some(id) {
-        name = format!("RnStamp{i}").into_bytes();
+        name = format!("{prefix}{i}").into_bytes();
         i += 1;
     }
     sub.set(name.clone(), Object::Reference(id));

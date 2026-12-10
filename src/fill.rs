@@ -30,6 +30,8 @@ pub struct FillConfig {
     /// TrueType or OpenType font for the text of all filled fields, relative to the project folder or
     /// absolute; embedded. Empty: the font of each field, with the characters of Windows-1252
     pub font_file: String,
+    /// Turn the form into fixed content after filling: the values stay visible, the fields are gone
+    pub flatten: bool,
     /// The new PDF file, relative to the project folder or absolute; may be path to change the file itself
     #[runnel(required, example = "out/order.pdf")]
     pub output: String,
@@ -45,6 +47,7 @@ impl Default for FillConfig {
             password: String::new(),
             values: BTreeMap::new(),
             font_file: String::new(),
+            flatten: false,
             output: String::new(),
             if_exists: "fail".into(),
         }
@@ -73,13 +76,14 @@ pub fn action() -> Action<FillConfig> {
                 .limit("Files up to 200 MB, checked like in pdf.info; the rest of the file is kept, an encrypted file stays encrypted with the same passwords.")
                 .limit("The appearance of text and choice fields is drawn anew (font, size 0 as auto, alignment, several lines, comb, border and background); check boxes and radio buttons switch to the appearances they have.")
                 .limit("Fonts of fields other than Helvetica, Times and Courier are shown in Helvetica, with a warning; for other characters than those of Windows-1252 set fontFile. Signatures in the file are no longer valid, with a warning.")
-                .limit("Texts up to 10,000 characters per field."),
+                .limit("Texts up to 10,000 characters per field.")
+                .limit("flatten draws every visible field as it appears and removes all fields; fields a viewer would draw itself (NeedAppearances) are drawn by the plugin first."),
         )
 }
 
 fn run(call: &Call, c: FillConfig) -> Result<FillOutput, Error> {
-    if c.values.is_empty() {
-        return Err("values is empty; set the fields to fill".into());
+    if c.values.is_empty() && !c.flatten {
+        return Err("values is empty; set the fields to fill, or flatten".into());
     }
     let (dir, config) = (call.project_dir.clone(), c.clone());
     let font = limits::with_stack(move || match config.font_file.trim() {
@@ -93,11 +97,11 @@ fn run(call: &Call, c: FillConfig) -> Result<FillOutput, Error> {
             FontFile::read(data, f).map(Some)
         }
     })?;
-    let (name, values) = (c.path.clone(), c.values.clone());
+    let (name, values, flat) = (c.path.clone(), c.values.clone(), c.flatten);
     let (written, (filled, warnings)) =
         rewrite(call, (&c.path, &c.password, &c.output, &c.if_exists), move |doc, _| {
             let state = doc.encryption_state.clone();
-            let result = fill(doc, &values, font, &name)?;
+            let result = fill(doc, &values, font, &name, flat)?;
             if let Some(state) = state {
                 doc.encrypt(&state)
                     .map_err(|_| "cannot encrypt the file again".to_string())?;
@@ -141,6 +145,7 @@ pub fn fill(
     values: &BTreeMap<String, Json>,
     font: Option<FontFile>,
     name: &str,
+    flatten: bool,
 ) -> Result<(usize, Vec<String>), String> {
     let root = doc
         .trailer
@@ -190,6 +195,25 @@ pub fn fill(
         let field = fields.get(key).ok_or_else(|| unknown(key, &fields))?;
         set(doc, key, field, value, &mut look, &mut warnings)?;
     }
+    if flatten {
+        // fields a viewer would draw itself (NeedAppearances, or no appearance) get one now
+        let viewer = form.get(b"NeedAppearances").and_then(Object::as_bool).unwrap_or(false);
+        let current: BTreeMap<String, Json> = crate::form::read_form(doc, name)?
+            .0
+            .into_iter()
+            .map(|f| (f.name, f.value))
+            .collect();
+        for (key, field) in &fields {
+            let missing = field
+                .widgets
+                .iter()
+                .any(|w| doc.get_dictionary(*w).is_ok_and(|w| !w.has(b"AP")));
+            if matches!(field.ft.as_slice(), b"Tx" | b"Ch") && !values.contains_key(key) && (viewer || missing) {
+                let value = current.get(key).cloned().unwrap_or_default();
+                set(doc, key, field, &value, &mut look, &mut warnings)?;
+            }
+        }
+    }
     if let (Some(file), Some(id)) = (&look.file, look.file_id) {
         file.add_to(doc, id)?;
     }
@@ -202,6 +226,9 @@ pub fn fill(
             .get_dictionary_mut(root)
             .map_err(|_| format!("{name} is damaged"))?
             .set("AcroForm", form),
+    }
+    if flatten {
+        crate::flatten::flatten(doc)?;
     }
     Ok((values.len(), warnings))
 }
