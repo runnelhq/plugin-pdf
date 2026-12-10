@@ -12,7 +12,7 @@ Machbarkeitsprüfung in [docs/MACHBARKEIT.md](docs/MACHBARKEIT.md).
 | | |
 |---|---|
 | Namensraum | `pdf` |
-| Bausteine | Lesen: Actions `pdf.info`, `pdf.text`, `pdf.attachments` und `pdf.form-read`, Transforms `pdf.text` und `pdf.form-read`. Bearbeiten: Actions `pdf.merge`, `pdf.split`, `pdf.pages`, `pdf.encrypt`, `pdf.decrypt`, `pdf.metadata` und `pdf.stamp`; geplant `pdf.form-fill` |
+| Bausteine | Lesen: Actions `pdf.info`, `pdf.text`, `pdf.attachments` und `pdf.form-read`, Transforms `pdf.text` und `pdf.form-read`. Bearbeiten: Actions `pdf.merge`, `pdf.split`, `pdf.pages`, `pdf.encrypt`, `pdf.decrypt`, `pdf.metadata`, `pdf.stamp` und `pdf.form-fill`; geplant: Formular flatten |
 | Später | Erzeugen mit Typst (`pdf.output`, `pdf.render`), E-Rechnung in der PDF erkennen |
 | Runnel | Dateinamen nach ADR 0032; die Datei `pdf.plugin.yaml` verlangt `requires: ">=1.0"` |
 | Lizenz | MIT |
@@ -404,6 +404,43 @@ Schriften mit CFF2 gehen nicht.
     ifExists: replace
 ```
 
+## Formular füllen: `pdf.form-fill`
+
+Setzt Felder eines PDF-Formulars (AcroForm) und zeichnet ihr Erscheinungsbild neu, damit jedes Anzeigeprogramm die
+Werte zeigt. Wie oben bleibt der Rest der Datei, eine verschlüsselte Datei bleibt verschlüsselt, `output` darf
+`path` sein. Ergebnis `path`, `pageCount` und `filled` (Zahl der gesetzten Felder).
+
+| Feld | Bedeutung |
+|---|---|
+| `path`, `password` | Datei (Pflicht) und ihr Kennwort |
+| `values` | Werte je vollem Feldnamen (Pflicht), so wie `pdf.form-read` sie liefert: Text (Zahlen werden Text), `true`/`false` für Checkboxen, Name der Option für Radio und Auswahl, Liste von Optionen für Listen. Leerer Text bzw. leere Liste leert das Feld. Nicht genannte Felder bleiben |
+| `fontFile` | eigene Schrift (TTF/OTF) für alle gefüllten Felder, eingebettet; für Zeichen außerhalb von Windows-1252 |
+
+- **Erscheinungsbild:** Für Text- und Auswahlfelder zeichnet das Plugin Hintergrund und Rahmen (`MK`, `BS`), Text in
+  Schrift, Größe und Farbe aus `DA` (Größe 0: passend zur Höhe, kleiner bei langem Text), Ausrichtung (`Q`),
+  mehrzeilig mit Umbruch, Kammfelder (`comb`) und Listen mit markierter Auswahl; Kennwortfelder zeigen `*`.
+  Checkboxen und Radio schalten auf ihre vorhandenen Zustände.
+- **Schriften:** Felder in Helvetica (Arial), Times oder Courier behalten ihre Schrift; andere werden in Helvetica
+  gezeigt, mit Warnung im Log. Zeichen außerhalb von Windows-1252 sind ein Fehler, außer mit `fontFile`.
+- **Fehler:** Unbekannte Felder (mit Liste der vorhandenen), falscher Typ, Option nicht vorhanden, Text länger als
+  `MaxLen` des Felds oder 10.000 Zeichen, Schaltflächen und Signaturfelder. Dann wird nichts geschrieben.
+- **XFA:** Hat die Datei auch AcroForm-Felder, wird XFA entfernt (Warnung im Log), damit Anzeigeprogramme die
+  gefüllten Felder zeigen; reine XFA-Formulare sind ein Fehler. Signaturen werden durch das Füllen ungültig
+  (Warnung im Log).
+
+```yaml
+- id: fill
+  type: pdf.form-fill
+  with:
+    path: forms/auftrag.pdf
+    values:
+      kunde.name: "{{ results.kunde.output.name }}"
+      bezahlt: true
+      versand: Abholung
+      extras: [Montage, Wartung]
+    output: out/auftrag.pdf
+```
+
 ## Grenzen
 
 Jede Datei wird vor dem Lesen geprüft (Befund in [docs/MACHBARKEIT.md](docs/MACHBARKEIT.md#bösartige-und-kaputte-dateien)):
@@ -447,6 +484,6 @@ Das Rust-SDK kommt als Git-Tag (`v0.3.1`, siehe `Cargo.toml`); die Bibliotheken 
 | Zufällig veränderte Dateien durch Lesen und Bearbeiten (wöchentlich in der CI mit 200.000 Durchläufen) | `make fuzz FUZZ_ITERATIONS=20000` |
 | Lizenzen und Schwachstellen | `make deny` |
 | Release-Archiv mit Lizenzhinweisen und `SHA256SUMS` | `make dist`; Release: Tag `v0.1.0` (Workflow `release.yml`) |
-| Test gegen Runnel (Workflows mit `pdf.info`, `pdf.attachments`, `pdf.merge`, `pdf.split`, `pdf.pages`, `pdf.encrypt`, `pdf.metadata`, `pdf.decrypt` und `pdf.stamp`, Pipelines mit `pdf.text` und `pdf.form-read`, Katalog des Editors) | `make runnel-test RUNNEL_BIN=../runnel/bin/runnel` |
+| Test gegen Runnel (Workflows mit `pdf.info`, `pdf.attachments`, `pdf.merge`, `pdf.split`, `pdf.pages`, `pdf.encrypt`, `pdf.metadata`, `pdf.decrypt`, `pdf.stamp` und `pdf.form-fill`, Pipelines mit `pdf.text` und `pdf.form-read`, Katalog des Editors) | `make runnel-test RUNNEL_BIN=../runnel/bin/runnel` |
 
 Herkunft der Testdateien: [testdata/README.md](testdata/README.md); neu erzeugen mit `scripts/testdata.py`.

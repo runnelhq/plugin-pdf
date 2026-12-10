@@ -112,8 +112,9 @@ impl FontFile {
         Ok((bytes, width))
     }
 
-    /// Adds the font with the glyphs used so far and returns the id of the Type0 font.
-    pub fn add_to(&self, doc: &mut Document) -> Result<ObjectId, String> {
+    /// Adds the font with the glyphs used so far as the Type0 font `id` (from `new_object_id`, so
+    /// that content can name the font before all its glyphs are known).
+    pub fn add_to(&self, doc: &mut Document, id: ObjectId) -> Result<(), String> {
         let mut file = Dictionary::new();
         if self.cff {
             file.set("Subtype", Object::Name(b"OpenType".to_vec()));
@@ -174,14 +175,16 @@ impl FontFile {
         let mut unicode = Stream::new(Dictionary::new(), self.to_unicode().into_bytes());
         unicode.compress().map_err(|_| "cannot write the font".to_string())?;
         let unicode = doc.add_object(unicode);
-        Ok(doc.add_object(Dictionary::from_iter([
+        let font = Dictionary::from_iter([
             ("Type", Object::Name(b"Font".to_vec())),
             ("Subtype", Object::Name(b"Type0".to_vec())),
             ("BaseFont", Object::Name(self.base.clone().into_bytes())),
             ("Encoding", Object::Name(b"Identity-H".to_vec())),
             ("DescendantFonts", Object::Array(vec![Object::Reference(cid)])),
             ("ToUnicode", Object::Reference(unicode)),
-        ])))
+        ]);
+        doc.objects.insert(id, Object::Dictionary(font));
+        Ok(())
     }
 
     /// The CMap from glyph codes to the characters, at most 100 entries per block.

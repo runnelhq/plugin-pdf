@@ -390,6 +390,54 @@ links:
         "{out}"
     );
 
+    // pdf.form-fill: values from an expression and a parameter, read again with pdf.form-read
+    std::fs::copy(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/form-fill.pdf"),
+        p.dir.join("in").join("form-fill.pdf"),
+    )
+    .unwrap();
+    p.write_file(
+        "workflows/fill.workflow.yaml",
+        r#"kind: Workflow
+apiVersion: runnel/v1
+parameters:
+  - name: CUSTOMER
+    default: Bäckerei Groß KG
+outputs:
+  - name: FORM
+    value: "{{ results.filled.output.filled }}|{{ results.check.output.values.name }}|{{ results.check.output.values.bezahlt }}|{{ results.check.output.values.versand }}|{{ join(results.check.output.values.extras, '+') }}"
+actions:
+  - id: start
+    type: core.start
+  - id: filled
+    type: pdf.form-fill
+    with:
+      path: in/form-fill.pdf
+      values:
+        name: ${CUSTOMER}
+        plz: "{{ 50000 + 667 }}"
+        bezahlt: true
+        versand: Abholung
+        extras: [Montage, Wartung]
+      output: out/filled.pdf
+  - id: check
+    type: pdf.form-read
+    with:
+      path: out/filled.pdf
+links:
+  - { from: start, to: filled }
+  - { from: filled, to: check }
+"#,
+    );
+    let (out, code) = p.validate();
+    assert_eq!(code, 0, "{out}");
+    let (out, code) = p.run("workflows/fill.workflow.yaml", &[]);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.contains(r#"output FORM = "5|Bäckerei Groß KG|true|Abholung|Montage+Wartung""#),
+        "{out}"
+    );
+
     // a missing file fails the step with a readable message
     let (out, code) = p.run("workflows/info.workflow.yaml", &["FILE=in/missing.pdf"]);
     assert_ne!(code, 0, "{out}");
@@ -411,6 +459,7 @@ links:
         ("actions", "pdf.decrypt"),
         ("actions", "pdf.metadata"),
         ("actions", "pdf.stamp"),
+        ("actions", "pdf.form-fill"),
     ] {
         let d = catalog[list]
             .as_array()

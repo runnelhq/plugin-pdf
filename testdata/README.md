@@ -17,6 +17,7 @@ prüfen nur den Inhalt.
 | `javascript-metadata.pdf` | `helvetica.pdf` mit pypdf: `add_js`, Metadaten mit Zeitzonen `+01'00'` und `Z` | `javascript`, Datumswerte |
 | `attachments.pdf` | `helvetica.pdf` mit pypdf `add_attachment`: `factur-x.xml` und `Lieferschein Müller.csv` | `attachments` |
 | `form.pdf` | reportlab `acroForm` (Text, Kontrollkästchen, Auswahl) | `formFields` |
+| `form-fill.pdf` | reportlab `acroForm`: Text (Größe 0), mehrzeilig, Kammfeld mit `MaxLen` 5, Radio, Kontrollkästchen, Auswahl, Liste mit Mehrfachauswahl | `pdf.form-fill` |
 | `owner-password.pdf` | `helvetica.pdf` mit pypdf, AES-256, nur Kennwort des Eigentümers | `encrypted: true` ohne Kennwort |
 | `stamp-rgba.png`, `stamp-palette.png` | Pillow: Rahmen mit Text, halbtransparent; als RGBA und mit Palette und transparenter Farbe | Bilder mit Transparenz für `pdf.stamp` |
 | `stamp.jpg`, `stamp-cmyk.jpg` | Pillow: dasselbe Bild als JPEG in RGB und CMYK | JPEG für `pdf.stamp` |
