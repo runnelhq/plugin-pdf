@@ -21,6 +21,10 @@
   Formularfeldern umbenannt), `pdf.split` (nach Bereichen oder alle n Seiten, Muster für Dateinamen, Liste der
   Dateien) und `pdf.pages` (Seiten auswählen, ordnen, umdrehen und drehen). Geschrieben wird über eine temporäre
   Datei mit `ifExists` (`replace|fail`), geprüft bevor etwas geschrieben wird. `pdf.attachments` schreibt genauso.
+- Schützen und Metadaten: `pdf.encrypt` (AES-256, Kennwort zum Öffnen und des Eigentümers, Rechte für Drucken,
+  Kopieren und Ändern), `pdf.decrypt` und `pdf.metadata` (Titel, Autor, Betreff, Stichwörter, Ersteller im
+  Info-Dictionary und in XMP gleich; verschlüsselte Dateien bleiben verschlüsselt).
+- `getrandom` 0.4.3 direkt (für den Schlüssel von `pdf.encrypt`; dieselbe Version nutzt `lopdf`).
 - Grenzen für jede Datei vor dem Lesen: 200 MB, 10.000 Seiten, 2.000.000 Objekte, 64 MB je entpacktem Stream und
   512 MB zusammen, Inhalts-Streams mit höchstens 1.000.000 Operatoren und `q` höchstens 64 tief. Gelesen wird in
   einem eigenen Thread; ein Panic einer Bibliothek beendet nur den Aufruf.

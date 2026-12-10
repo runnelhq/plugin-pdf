@@ -12,7 +12,7 @@ Machbarkeitsprüfung in [docs/MACHBARKEIT.md](docs/MACHBARKEIT.md).
 | | |
 |---|---|
 | Namensraum | `pdf` |
-| Bausteine | Lesen: Actions `pdf.info`, `pdf.text`, `pdf.attachments` und `pdf.form-read`, Transforms `pdf.text` und `pdf.form-read`. Bearbeiten: Actions `pdf.merge`, `pdf.split` und `pdf.pages`; geplant `pdf.encrypt`, `pdf.decrypt`, `pdf.metadata`, `pdf.stamp`, `pdf.form-fill` |
+| Bausteine | Lesen: Actions `pdf.info`, `pdf.text`, `pdf.attachments` und `pdf.form-read`, Transforms `pdf.text` und `pdf.form-read`. Bearbeiten: Actions `pdf.merge`, `pdf.split`, `pdf.pages`, `pdf.encrypt`, `pdf.decrypt` und `pdf.metadata`; geplant `pdf.stamp`, `pdf.form-fill` |
 | Später | Erzeugen mit Typst (`pdf.output`, `pdf.render`), E-Rechnung in der PDF erkennen |
 | Runnel | Dateinamen nach ADR 0032; die Datei `pdf.plugin.yaml` verlangt `requires: ">=1.0"` |
 | Lizenz | MIT |
@@ -310,6 +310,56 @@ Seiten, nicht die ganze Datei.
 Ergebnis: `path` und `pageCount`. Seiten hinter dem Ende sind bei allen drei Actions ein Fehler, keine Warnung wie bei
 `pdf.text`.
 
+## Schützen und Metadaten: `pdf.encrypt`, `pdf.decrypt`, `pdf.metadata`
+
+Diese Actions ändern eine Datei als Ganzes: Seiten, Lesezeichen, Formular und alles andere bleiben, die Datei wird
+neu geschrieben (über eine temporäre Datei, `ifExists` wie oben). `output` darf `path` sein, um die Datei selbst zu
+ändern. Ergebnis jeweils `path` und `pageCount`. Kennwörter gehören in Secrets (`${secret:…}`); sie stehen nie in
+Meldungen oder im Log.
+
+### `pdf.encrypt`
+
+Verschlüsselt mit AES-256 (Revision 6, PDF 2.0).
+
+| Feld | Bedeutung |
+|---|---|
+| `path`, `password` | Datei (Pflicht) und ihr Kennwort, falls sie schon eines hat |
+| `userPassword` | Kennwort zum Öffnen; leer: die Datei öffnet ohne, mit den Rechten unten |
+| `ownerPassword` | Kennwort des Eigentümers (Pflicht), gibt alle Rechte; muss sich von `userPassword` unterscheiden |
+| `allowPrint`, `allowCopy`, `allowModify` | Drucken, Kopieren von Text und Bildern, Ändern (Seiten, Kommentare, Formulare) ohne Kennwort des Eigentümers; Vorgabe jeweils `true`. Vorlesen für Barrierefreiheit bleibt immer erlaubt |
+
+Rechte sind eine Bitte an das Anzeigeprogramm; Programme, die sie nicht beachten, können trotzdem drucken oder
+kopieren. PDF/A erlaubt keine Verschlüsselung: Bei einer PDF/A-Datei warnt das Log, dass das Ergebnis keine PDF/A
+mehr ist.
+
+```yaml
+- id: protect
+  type: pdf.encrypt
+  with:
+    path: out/rechnung.pdf
+    userPassword: ${secret:PDF_USER}
+    ownerPassword: ${secret:PDF_OWNER}
+    allowCopy: false
+    output: out/rechnung-geschuetzt.pdf
+```
+
+### `pdf.decrypt`
+
+Schreibt die Datei ohne Kennwort und Rechte. `password` ist das Kennwort zum Öffnen oder des Eigentümers; Dateien,
+die ohne Kennwort öffnen (nur mit Rechten), brauchen keines. Ein falsches Kennwort ist ein Fehler
+(`wrong password for …`); eine Datei ohne Verschlüsselung wird unverändert geschrieben, mit Warnung im Log.
+
+### `pdf.metadata`
+
+Setzt `title`, `author`, `subject`, `keywords` und `creator` (Programm, das das Original erzeugt hat). Nicht
+angegeben: unverändert; leer (`""`): entfernt. Der Zeitpunkt der Änderung wird auf jetzt gesetzt.
+
+- Geändert wird das Info-Dictionary und, wenn die Datei sie hat, die XMP-Metadaten mit denselben Werten
+  (`dc:title`, `dc:creator`, `dc:description`, `pdf:Keywords`, `xmp:CreatorTool`, `xmp:ModifyDate`), unkomprimiert;
+  so bleibt eine PDF/A-Datei in diesem Punkt gültig. Lassen sich die XMP-Metadaten einer PDF/A-Datei nicht ändern,
+  warnt das Log.
+- Eine verschlüsselte Datei (mit `password` geöffnet) bleibt mit denselben Kennwörtern verschlüsselt.
+
 ## Grenzen
 
 Jede Datei wird vor dem Lesen geprüft (Befund in [docs/MACHBARKEIT.md](docs/MACHBARKEIT.md#bösartige-und-kaputte-dateien)):
@@ -353,6 +403,6 @@ Das Rust-SDK kommt als Git-Tag (`v0.3.1`, siehe `Cargo.toml`); die Bibliotheken 
 | Zufällig veränderte Dateien durch Lesen und Bearbeiten (wöchentlich in der CI mit 200.000 Durchläufen) | `make fuzz FUZZ_ITERATIONS=20000` |
 | Lizenzen und Schwachstellen | `make deny` |
 | Release-Archiv mit Lizenzhinweisen und `SHA256SUMS` | `make dist`; Release: Tag `v0.1.0` (Workflow `release.yml`) |
-| Test gegen Runnel (Workflows mit `pdf.info`, `pdf.attachments`, `pdf.merge`, `pdf.split` und `pdf.pages`, Pipelines mit `pdf.text` und `pdf.form-read`, Katalog des Editors) | `make runnel-test RUNNEL_BIN=../runnel/bin/runnel` |
+| Test gegen Runnel (Workflows mit `pdf.info`, `pdf.attachments`, `pdf.merge`, `pdf.split`, `pdf.pages`, `pdf.encrypt`, `pdf.metadata` und `pdf.decrypt`, Pipelines mit `pdf.text` und `pdf.form-read`, Katalog des Editors) | `make runnel-test RUNNEL_BIN=../runnel/bin/runnel` |
 
 Herkunft der Testdateien: [testdata/README.md](testdata/README.md); neu erzeugen mit `scripts/testdata.py`.

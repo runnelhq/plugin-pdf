@@ -604,6 +604,7 @@ dependencies = [
 name = "runnel-plugin-pdf"
 version = "0.1.0"
 dependencies = [
+ "getrandom",
  "hayro-interpret",
  "hayro-syntax",
  "kurbo",

@@ -1,9 +1,9 @@
-//! Random input for reading (without a fuzzing toolchain): the files in testdata/ and the
-//! crafted ones, changed at random, go through pdf.info, pdf.attachments, pdf.form-read and the assembly of pdf.merge, pdf.split
-//! and pdf.pages. It must not crash the process (a
-//! stack overflow or abort ends the test), and no file may take long. A panic is caught like
-//! in the plugin and counted. RUNNEL_FUZZ_ITERATIONS sets the number of runs (default 200;
-//! the weekly CI job runs many more), RUNNEL_FUZZ_SEED the start.
+//! Random input (without a fuzzing toolchain): the files in testdata/ and the crafted ones,
+//! changed at random, go through pdf.info, pdf.attachments, pdf.form-read and the changes of the
+//! editing actions (assembling pages, parts, metadata, encryption). It must not crash the
+//! process (a stack overflow or abort ends the test), and no file may take long. A panic is
+//! caught like in the plugin and counted. RUNNEL_FUZZ_ITERATIONS sets the number of runs
+//! (default 200; the weekly CI job runs many more), RUNNEL_FUZZ_SEED the start.
 
 mod common;
 
@@ -153,6 +153,24 @@ fn random_files() {
                 })
                 .collect();
             pdf::assemble::save(&mut pdf::assemble::assemble(vec![("x.pdf".to_string(), slim)], &picks, &[])?.doc)?;
+            // protection and metadata
+            let mut doc = checked.doc.clone();
+            let values = pdf::metadata::values([
+                Some("Titel ü".into()),
+                Some(String::new()),
+                None,
+                Some("a".into()),
+                None,
+            ]);
+            pdf::metadata::set(&mut doc, &values, 0)?;
+            pdf::assemble::save(&mut doc)?;
+            // the key of AES-256 takes long without optimization: every tenth file
+            if i % 10 == 0 {
+                let mut doc = checked.doc.clone();
+                pdf::protect::encrypt_document(&mut doc, "u", "o", lopdf::Permissions::PRINTABLE)?;
+                let bytes = pdf::assemble::save(&mut doc)?;
+                pdf::guard::open(&bytes, "u", "x.pdf", &Cancel::default())?;
+            }
             Ok(info)
         });
         let took = started.elapsed();
