@@ -28,8 +28,9 @@ Es gelten die Regeln aus [AGENTS.md von Runnel](https://github.com/runnelhq/runn
 | `src/info.rs` | Action `pdf.info` |
 | `src/extract.rs` | `pdf.text` als Action und Transform |
 | `src/pages.rs` | Auswahl von Seiten (`1-3,7`, `10-`) |
+| `src/form.rs` | `pdf.form-read` als Action und Transform: Felder des AcroForm mit geerbten Werten, XFA erkennen |
 | `src/attachments.rs` | Action `pdf.attachments`: Anhänge finden, Namen bereinigen, schreiben mit `ifExists` |
-| `tests/` | `info.rs` (Dateien, Kennwörter, Ablehnungen, präparierte Dateien), `text.rs`, `attachments.rs`, `fuzz.rs`, `bench.rs`, `with_runnel.rs`; Helfer und präparierte Dateien in `common/` |
+| `tests/` | `info.rs` (Dateien, Kennwörter, Ablehnungen, präparierte Dateien), `text.rs`, `attachments.rs`, `form.rs`, `fuzz.rs`, `bench.rs`, `with_runnel.rs`; Helfer und präparierte Dateien in `common/` |
 | `testdata/` | selbst erzeugte PDFs, Herkunft in `testdata/README.md`, Erzeuger `scripts/testdata.py` |
 | `docs/MACHBARKEIT.md` | Befund P13-0 |
 

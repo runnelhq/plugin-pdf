@@ -7,12 +7,12 @@ Apache-2.0). Plan: [Roadmap der Plugins](https://github.com/runnelhq/runnel/blob
 (P13) und die [Issues](https://github.com/runnelhq/plugin-pdf/issues) dieses Repositorys; Befund der
 Machbarkeitsprüfung in [docs/MACHBARKEIT.md](docs/MACHBARKEIT.md).
 
-**Stand:** in Arbeit für v0.1.0 (Lesen); noch kein Release.
+**Stand:** v0.1.0 (Lesen). Als Nächstes: Bearbeiten.
 
 | | |
 |---|---|
 | Namensraum | `pdf` |
-| Bausteine | Actions `pdf.info`, `pdf.text` und `pdf.attachments`, Transform `pdf.text`; geplant für v0.1.0: `pdf.form-read`; danach Bearbeiten: `pdf.merge`, `pdf.split`, `pdf.pages`, `pdf.encrypt`, `pdf.decrypt`, `pdf.metadata`, `pdf.stamp`, `pdf.form-fill` |
+| Bausteine | Actions `pdf.info`, `pdf.text`, `pdf.attachments` und `pdf.form-read`, Transforms `pdf.text` und `pdf.form-read`; geplant zum Bearbeiten: `pdf.merge`, `pdf.split`, `pdf.pages`, `pdf.encrypt`, `pdf.decrypt`, `pdf.metadata`, `pdf.stamp`, `pdf.form-fill` |
 | Später | Erzeugen mit Typst (`pdf.output`, `pdf.render`), E-Rechnung in der PDF erkennen |
 | Runnel | Dateinamen nach ADR 0032; die Datei `pdf.plugin.yaml` verlangt `requires: ">=1.0"` |
 | Lizenz | MIT |
@@ -193,6 +193,55 @@ nicht ([#12](https://github.com/runnelhq/plugin-pdf/issues/12)); die Datei heiß
 
 Anhänge, die selbst PDFs mit Anhängen sind, werden nicht weiter entpackt.
 
+## `pdf.form-read`
+
+Liest die Felder eines PDF-Formulars (AcroForm) mit ihren Werten, als Action für eine Datei und als Transform für
+viele.
+
+| Typ (`type`) | Wert |
+|---|---|
+| `text` | Text, `null` wenn leer gelassen |
+| `checkbox` | `true` oder `false` |
+| `radio` | Name der gewählten Option, `null` wenn keine |
+| `choice` (Auswahlfeld) | gewählte Option, `null` wenn keine |
+| `list` (Liste) | Liste der gewählten Optionen |
+
+Felder heißen mit vollem Namen: die Namen der übergeordneten Felder mit Punkt, z. B. `kunde.name`. Schaltflächen
+und Signaturfelder fallen weg. XFA-Formulare werden nur erkannt: Hat die Datei außer XFA auch AcroForm-Felder,
+werden diese gelesen (`xfa: true`, Warnung im Log); ohne sie ist es ein Fehler. Eine Datei ohne Formular ergibt
+keine Felder, keinen Fehler.
+
+### Action
+
+`path` (Pflicht) und `password` (Secret). Ergebnis: `values` (Wert je Feldname, z. B.
+`results.form.output.values['kunde.name']`), `fields` (Liste mit `name`, `type`, `value` in der Reihenfolge des
+Formulars) und `xfa`.
+
+### Transform
+
+Liest für jeden eingehenden Datensatz die Datei aus einem Feld (`field`, Vorgabe `path`) und gibt **einen Datensatz
+je Datei** weiter: die Felder des Eingangs und je Formularfeld ein Feld (Text als `string`, Checkbox als `bool`,
+Liste als `json`). Ein Formularfeld ersetzt ein eingehendes Feld gleichen Namens. Weil Dateien verschiedene Felder
+haben können, sind die Felder danach vor dem Lauf nicht bekannt. Nicht lesbare Dateien gehen auf den Fehler-Link.
+
+```yaml
+kind: Pipeline
+apiVersion: runnel/v1
+transforms:
+  - id: files
+    type: file.list
+    with:
+      folder: forms
+      pattern: "*.pdf"
+  - id: form
+    type: pdf.form-read
+  - id: result
+    type: core.to-result
+links:
+  - { from: files, to: form }
+  - { from: form, to: result }
+```
+
 ## Grenzen
 
 Jede Datei wird vor dem Lesen geprüft (Befund in [docs/MACHBARKEIT.md](docs/MACHBARKEIT.md#bösartige-und-kaputte-dateien)):
@@ -236,6 +285,6 @@ Das Rust-SDK kommt als Git-Tag (`v0.3.1`, siehe `Cargo.toml`); die Bibliotheken 
 | Zufällig veränderte Dateien (wöchentlich in der CI mit 200.000 Durchläufen) | `make fuzz FUZZ_ITERATIONS=20000` |
 | Lizenzen und Schwachstellen | `make deny` |
 | Release-Archiv mit Lizenzhinweisen und `SHA256SUMS` | `make dist`; Release: Tag `v0.1.0` (Workflow `release.yml`) |
-| Test gegen Runnel (Workflows mit `pdf.info` und `pdf.attachments`, Pipeline `file.list` → `pdf.text`, Katalog des Editors) | `make runnel-test RUNNEL_BIN=../runnel/bin/runnel` |
+| Test gegen Runnel (Workflows mit `pdf.info` und `pdf.attachments`, Pipelines mit `pdf.text` und `pdf.form-read`, Katalog des Editors) | `make runnel-test RUNNEL_BIN=../runnel/bin/runnel` |
 
 Herkunft der Testdateien: [testdata/README.md](testdata/README.md); neu erzeugen mit `scripts/testdata.py`.

@@ -169,6 +169,58 @@ links:
         "{out}"
     );
 
+    // pdf.form-read as transform: one record per form in the folder forms/
+    std::fs::create_dir_all(p.dir.join("forms")).unwrap();
+    std::fs::copy(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/form.pdf"),
+        p.dir.join("forms").join("form.pdf"),
+    )
+    .unwrap();
+    p.write_file(
+        "pipelines/forms.pipeline.yaml",
+        r#"kind: Pipeline
+apiVersion: runnel/v1
+transforms:
+  - id: files
+    type: file.list
+    with:
+      folder: forms
+  - id: form
+    type: pdf.form-read
+  - id: result
+    type: core.to-result
+links:
+  - { from: files, to: form }
+  - { from: form, to: result }
+"#,
+    );
+    p.write_file(
+        "workflows/forms.workflow.yaml",
+        r#"kind: Workflow
+apiVersion: runnel/v1
+outputs:
+  - name: FORM
+    value: "{{ join(map(results.forms.output.records, #.strasse + '|' + string(#.bezahlt) + '|' + #.zahlart), ';') }}"
+actions:
+  - id: start
+    type: core.start
+  - id: forms
+    type: core.run-pipeline
+    with:
+      pipeline: forms
+links:
+  - { from: start, to: forms }
+"#,
+    );
+    let (out, code) = p.validate();
+    assert_eq!(code, 0, "{out}");
+    let (out, code) = p.run("workflows/forms.workflow.yaml", &[]);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.contains(r#"output FORM = "Hauptstraße 1|false|Lastschrift""#),
+        "{out}"
+    );
+
     // a missing file fails the step with a readable message
     let (out, code) = p.run("workflows/info.workflow.yaml", &["FILE=in/missing.pdf"]);
     assert_ne!(code, 0, "{out}");
@@ -181,6 +233,8 @@ links:
         ("actions", "pdf.text"),
         ("transforms", "pdf.text"),
         ("actions", "pdf.attachments"),
+        ("actions", "pdf.form-read"),
+        ("transforms", "pdf.form-read"),
     ] {
         let d = catalog[list]
             .as_array()
