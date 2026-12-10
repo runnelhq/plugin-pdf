@@ -14,6 +14,9 @@
   (`replace|skip|fail`), bereinigte Namen. Keine Erkennung von E-Rechnungen
   ([#12](https://github.com/runnelhq/plugin-pdf/issues/12)). `pdf.info` zählt Anhänge genauso, also auch solche
   an Seiten.
+- `pdf.form-read` als Action (Werte je Feldname und Liste der Felder mit Typ) und als Transform (ein Datensatz je
+  Datei, ein Feld je Formularfeld): Text, Checkbox, Radio, Auswahl und Liste, volle Namen mit Punkt. XFA-Formulare
+  werden erkannt und gemeldet, nicht gelesen.
 - Grenzen für jede Datei vor dem Lesen: 200 MB, 10.000 Seiten, 2.000.000 Objekte, 64 MB je entpacktem Stream und
   512 MB zusammen, Inhalts-Streams mit höchstens 1.000.000 Operatoren und `q` höchstens 64 tief. Gelesen wird in
   einem eigenen Thread; ein Panic einer Bibliothek beendet nur den Aufruf.

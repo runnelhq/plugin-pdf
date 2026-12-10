@@ -3,6 +3,7 @@
 
 pub mod attachments;
 pub mod extract;
+pub mod form;
 pub mod guard;
 pub mod info;
 pub mod limits;
@@ -21,5 +22,7 @@ pub fn plugin() -> Plugin {
     p.action(extract::action());
     p.transform(extract::transform());
     p.action(attachments::action());
+    p.action(form::action());
+    p.transform(form::transform());
     p
 }

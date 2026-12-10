@@ -241,3 +241,94 @@ pub fn attachments() -> Vec<u8> {
     doc.save_to(&mut out).unwrap();
     out
 }
+
+/// A form with nested names, a filled text, a checked box, radio buttons with widgets, a list
+/// with two chosen options, a push button and a signature; with xfa also XFA data, and with
+/// only_xfa no AcroForm fields at all.
+pub fn form(xfa: bool, only_xfa: bool) -> Vec<u8> {
+    let mut doc = Document::with_version("1.7");
+    let pages_id = doc.new_object_id();
+    let page = doc.add_object(dictionary! {
+        "Type" => "Page", "Parent" => pages_id, "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+    });
+    doc.objects.insert(
+        pages_id,
+        Object::Dictionary(dictionary! {"Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1}),
+    );
+    let widget = |doc: &mut Document, parent: Option<lopdf::ObjectId>, extra: Dictionary| {
+        let mut d = dictionary! {"Type" => "Annot", "Subtype" => "Widget", "Rect" => vec![0.into(), 0.into(), 10.into(), 10.into()], "P" => page};
+        if let Some(p) = parent {
+            d.set("Parent", p);
+        }
+        d.extend(&extra);
+        doc.add_object(d)
+    };
+    // kunde.name and kunde.nr below a node without a type
+    let kunde = doc.new_object_id();
+    let name = widget(
+        &mut doc,
+        Some(kunde),
+        dictionary! {"T" => Object::string_literal("name"), "FT" => "Tx", "V" => lopdf::text_string("Müller & Söhne")},
+    );
+    let nr = widget(
+        &mut doc,
+        Some(kunde),
+        dictionary! {"T" => Object::string_literal("nr"), "FT" => "Tx"},
+    );
+    doc.objects.insert(
+        kunde,
+        Object::Dictionary(
+            dictionary! {"T" => Object::string_literal("kunde"), "Kids" => vec![name.into(), nr.into()]},
+        ),
+    );
+    let bezahlt = widget(
+        &mut doc,
+        None,
+        dictionary! {"T" => Object::string_literal("bezahlt"), "FT" => "Btn", "V" => "Yes"},
+    );
+    // radio buttons: the field has the value, its widgets have no name
+    let zahlart = doc.new_object_id();
+    let w1 = widget(&mut doc, Some(zahlart), dictionary! {"AS" => "Off"});
+    let w2 = widget(&mut doc, Some(zahlart), dictionary! {"AS" => "Lastschrift"});
+    doc.objects.insert(zahlart, Object::Dictionary(dictionary! {"T" => Object::string_literal("zahlart"), "FT" => "Btn", "Ff" => 1 << 15, "V" => "Lastschrift", "Kids" => vec![w1.into(), w2.into()]}));
+    let artikel = widget(
+        &mut doc,
+        None,
+        dictionary! {"T" => Object::string_literal("artikel"), "FT" => "Ch", "Ff" => 1 << 21, "Opt" => vec![Object::string_literal("Schraube"), Object::string_literal("Mutter"), Object::string_literal("Dübel")], "V" => vec![Object::string_literal("Schraube"), lopdf::text_string("Dübel")]},
+    );
+    let senden = widget(
+        &mut doc,
+        None,
+        dictionary! {"T" => Object::string_literal("senden"), "FT" => "Btn", "Ff" => 1 << 16},
+    );
+    let signatur = widget(
+        &mut doc,
+        None,
+        dictionary! {"T" => Object::string_literal("signatur"), "FT" => "Sig"},
+    );
+    let fields: Vec<Object> = if only_xfa {
+        vec![]
+    } else {
+        vec![
+            kunde.into(),
+            bezahlt.into(),
+            zahlart.into(),
+            artikel.into(),
+            senden.into(),
+            signatur.into(),
+        ]
+    };
+    let mut acro = dictionary! {"Fields" => fields};
+    if xfa {
+        let x = doc.add_object(Stream::new(
+            dictionary! {},
+            b"<xdp:xdp xmlns:xdp=\"http://ns.adobe.com/xdp/\"/>".to_vec(),
+        ));
+        acro.set("XFA", x);
+    }
+    let catalog = doc.add_object(dictionary! {"Type" => "Catalog", "Pages" => pages_id, "AcroForm" => acro});
+    doc.trailer.set("Root", catalog);
+    let mut out = Vec::new();
+    doc.save_to(&mut out).unwrap();
+    out
+}
