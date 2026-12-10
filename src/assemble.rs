@@ -1,4 +1,4 @@
-//! A new document from pages of checked documents (pdf.merge, pdf.pages): the
+//! A new document from pages of checked documents (pdf.merge, pdf.split, pdf.pages): the
 //! pages in the chosen order with their inherited attributes, the form fields of these pages
 //! (top-level names made unique), bookmarks if wanted, the document information of the first
 //! source. Everything else of the catalog (bookmarks, named destinations, JavaScript,
@@ -374,4 +374,98 @@ pub fn save(doc: &mut Document) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     doc.save_to(&mut out).map_err(|_| "cannot write the PDF".to_string())?;
     Ok(out)
+}
+
+/// The pages of a document in order, and the same as a set, for `slim`.
+pub fn page_ids(doc: &Document) -> (Vec<ObjectId>, HashSet<ObjectId>) {
+    let list: Vec<ObjectId> = doc.get_pages().into_values().collect();
+    let set = list.iter().copied().collect();
+    (list, set)
+}
+
+/// A document with only the pages `part` (numbers from 1, in order) and what they need: their
+/// objects, the form and the document information. Other pages are left out with all that only
+/// they use, so that a part of pdf.split does not copy the whole file. Its pages are 1 to
+/// part.len().
+pub fn slim(
+    doc: &Document,
+    pages: &(Vec<ObjectId>, HashSet<ObjectId>),
+    part: &[usize],
+    name: &str,
+) -> Result<Document, String> {
+    let mut out = Document::with_version(doc.version.clone());
+    out.max_id = doc.max_id;
+    let root_pages = out.new_object_id();
+    let mut stack = Vec::new();
+    let mut seen = HashSet::new();
+    let mut kids = Vec::new();
+    for n in part {
+        let id = pages
+            .0
+            .get(n.wrapping_sub(1))
+            .copied()
+            .filter(|id| doc.get_dictionary(*id).is_ok())
+            .ok_or_else(|| format!("{name}: page {n} cannot be read; the file is damaged"))?;
+        let mut page = inherit(doc, id);
+        refs_in(&Object::Dictionary(page.clone()), &mut stack);
+        page.set("Parent", root_pages);
+        out.objects.insert(id, Object::Dictionary(page));
+        seen.insert(id);
+        kids.push(Object::Reference(id));
+    }
+    let count = kids.len() as i64;
+    out.objects.insert(
+        root_pages,
+        Object::Dictionary(Dictionary::from_iter([
+            ("Type", Object::Name(b"Pages".to_vec())),
+            ("Kids", Object::Array(kids)),
+            ("Count", Object::Integer(count)),
+        ])),
+    );
+    let mut catalog = Dictionary::from_iter([
+        ("Type", Object::Name(b"Catalog".to_vec())),
+        ("Pages", Object::Reference(root_pages)),
+    ]);
+    if let Some(form) = doc.catalog().ok().and_then(|c| c.get(b"AcroForm").ok()) {
+        refs_in(form, &mut stack);
+        catalog.set("AcroForm", form.clone());
+    }
+    if let Ok(info) = doc.trailer.get(b"Info") {
+        refs_in(info, &mut stack);
+        out.trailer.set("Info", info.clone());
+    }
+    let catalog = out.add_object(catalog);
+    out.trailer.set("Root", catalog);
+    while let Some(id) = stack.pop() {
+        // other pages and the old page tree are left out; references to them become null
+        if pages.1.contains(&id) || !seen.insert(id) {
+            continue;
+        }
+        let Some(obj) = doc.objects.get(&id) else { continue };
+        if type_is(obj, b"Pages") {
+            continue;
+        }
+        refs_in(obj, &mut stack);
+        out.objects.insert(id, obj.clone());
+    }
+    Ok(out)
+}
+
+/// The references in an object, without those to a parent (Parent, P): parents are reached
+/// from the top, through the form and the pages taken.
+fn refs_in(o: &Object, stack: &mut Vec<ObjectId>) {
+    let mut todo = vec![o];
+    while let Some(o) = todo.pop() {
+        match o {
+            Object::Reference(r) => stack.push(*r),
+            Object::Array(a) => todo.extend(a.iter()),
+            Object::Dictionary(d) => todo.extend(
+                d.iter()
+                    .filter(|(k, _)| !matches!(k.as_slice(), b"Parent" | b"P"))
+                    .map(|(_, v)| v),
+            ),
+            Object::Stream(s) => todo.extend(s.dict.iter().map(|(_, v)| v)),
+            _ => {}
+        }
+    }
 }

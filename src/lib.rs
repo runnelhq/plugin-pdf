@@ -12,6 +12,7 @@ pub mod limits;
 pub mod merge;
 pub mod output;
 pub mod pages;
+pub mod split;
 pub mod text;
 
 use runnel_plugin::Plugin;
@@ -29,6 +30,7 @@ pub fn plugin() -> Plugin {
     p.action(form::action());
     p.transform(form::transform());
     p.action(merge::action());
+    p.action(split::action());
     p.action(arrange::action());
     p
 }

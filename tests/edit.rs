@@ -1,4 +1,4 @@
-//! pdf.merge and pdf.pages: the results are read again with pdf.text, pdf.info,
+//! pdf.merge, pdf.split and pdf.pages: the results are read again with pdf.text, pdf.info,
 //! pdf.form-read and lopdf; refusals leave nothing written.
 
 mod common;
@@ -201,6 +201,89 @@ fn merge_refusals() {
     let files: Vec<Value> = (0..1001).map(|_| json!({"path": "a.pdf"})).collect();
     let e = call(&c, "pdf.merge", json!({"files": files, "output": out})).unwrap_err();
     assert!(e.contains("at most 1000"), "{e}");
+}
+
+#[test]
+fn split() {
+    let dir = project("split");
+    let c = Client::start(&pdf::plugin());
+    let folder = at(&dir, "parts");
+    let got = call(
+        &c,
+        "pdf.split",
+        json!({"path": "testdata/three-pages.pdf", "folder": folder}),
+    )
+    .unwrap();
+    let files = got["files"].as_array().unwrap();
+    assert_eq!(files.len(), 3);
+    for (i, f) in files.iter().enumerate() {
+        let n = i + 1;
+        let path = Path::new(&folder)
+            .join(format!("three-pages-{n}.pdf"))
+            .to_string_lossy()
+            .into_owned();
+        assert_eq!(f, &json!({"path": path, "firstPage": n, "lastPage": n, "pageCount": 1}));
+        let t = texts(&c, &path);
+        assert!(t.len() == 1 && t[0].contains(&format!("Seite {n} von 3")), "{t:?}");
+    }
+    // ranges and a name pattern; one of the parts exists: nothing is written
+    let config =
+        json!({"path": "testdata/three-pages.pdf", "folder": folder, "ranges": "1-2, 3", "name": "S {from}-{to}.pdf"});
+    std::fs::write(Path::new(&folder).join("S 3-3.pdf"), b"old").unwrap();
+    let e = call(&c, "pdf.split", config.clone()).unwrap_err();
+    assert!(e.contains("S 3-3.pdf exists; set ifExists to replace"), "{e}");
+    assert!(!Path::new(&folder).join("S 1-2.pdf").exists());
+    let mut config = config;
+    config["ifExists"] = json!("replace");
+    let got = call(&c, "pdf.split", config).unwrap();
+    assert_eq!(got["files"][0]["pageCount"], 2);
+    assert_eq!(texts(&c, &at(&dir, "parts/S 1-2.pdf")).len(), 2);
+    assert!(texts(&c, &at(&dir, "parts/S 3-3.pdf"))[0].contains("Seite 3 von 3"));
+    // every 2 pages of a merged file: each part has only the fields of its pages
+    let merged = at(&dir, "forms.pdf");
+    call(
+        &c,
+        "pdf.merge",
+        json!({"files": [{"path": "testdata/form.pdf"}, {"path": at(&dir, "built-form.pdf")}, {"path": "testdata/helvetica.pdf"}], "output": merged}),
+    )
+    .unwrap();
+    let got = call(&c, "pdf.split", json!({"path": merged, "folder": folder, "every": 2})).unwrap();
+    let parts: Vec<String> = got["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["path"].as_str().unwrap().into())
+        .collect();
+    assert_eq!(parts.len(), 2);
+    assert_eq!(form_names(&c, &parts[0]).len(), 4 + 5);
+    assert!(form_names(&c, &parts[1]).is_empty());
+    let size = |p: &str| std::fs::metadata(p).unwrap().len();
+    assert!(size(&parts[1]) < size(&merged), "a part does not carry the other pages");
+}
+
+#[test]
+fn split_refusals() {
+    let dir = project("split-refusals");
+    let c = Client::start(&pdf::plugin());
+    let folder = at(&dir, "parts");
+    let base = |extra: Value| {
+        let mut v = json!({"path": "testdata/three-pages.pdf", "folder": folder});
+        v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        v
+    };
+    for (config, want) in [
+        (base(json!({"every": 0})), "every must be between 1 and 10000"),
+        (base(json!({"ranges": "1,,2"})), "has an empty part"),
+        (base(json!({"ranges": "1-2,4"})), "ranges: page 4 does not exist"),
+        (base(json!({"name": "part.pdf"})), "name gives part.pdf twice"),
+        (base(json!({"name": "{page}.pdf"})), "{page} is unknown"),
+        (base(json!({"name": "../{n}.pdf"})), "not a path"),
+        (base(json!({"path": "testdata/missing.pdf"})), "file not found"),
+    ] {
+        let e = call(&c, "pdf.split", config).unwrap_err();
+        assert!(e.contains(want), "{want}: {e}");
+    }
+    assert!(!Path::new(&folder).exists(), "nothing written");
 }
 
 #[test]
