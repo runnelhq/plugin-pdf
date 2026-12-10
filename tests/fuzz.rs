@@ -220,6 +220,26 @@ fn random_files() {
             ]);
             pdf::metadata::set(&mut doc, &values, 0)?;
             pdf::assemble::save(&mut doc)?;
+            // every field filled with a value of its type
+            let (fields, _) = pdf::form::read_form(&checked.doc, "x.pdf")?;
+            if !fields.is_empty() {
+                let values = fields
+                    .iter()
+                    .map(|f| {
+                        let v = match f.kind {
+                            "checkbox" => serde_json::json!(true),
+                            "list" => serde_json::json!([]),
+                            "text" => serde_json::json!("Größe 12 (x)\nzweite Zeile"),
+                            _ => serde_json::json!(""),
+                        };
+                        (f.name.clone(), v)
+                    })
+                    .collect();
+                let mut doc = checked.doc.clone();
+                if pdf::fill::fill(&mut doc, &values, None, "x.pdf").is_ok() {
+                    pdf::assemble::save(&mut doc)?;
+                }
+            }
             // a stamp of text and one of an image
             for stamp in stamps.iter() {
                 let mut doc = checked.doc.clone();
@@ -271,7 +291,8 @@ fn random_fonts() {
             let mut font = pdf::fontfile::FontFile::read(data, "x.ttf")?;
             font.encode("Łódź ő → Ж AZ az 09")?;
             let mut doc = lopdf::Document::with_version("1.7");
-            font.add_to(&mut doc)?;
+            let id = doc.new_object_id();
+            font.add_to(&mut doc, id)?;
             Ok(())
         });
         match r {

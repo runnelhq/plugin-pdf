@@ -373,7 +373,11 @@ fn stamp(doc: &mut Document, mark: &Mark, style: &Style, selection: &Pages) -> R
         Mark::Text {
             font: TextFont::File(font),
             ..
-        } => shared.font = Some(font.add_to(doc)?),
+        } => {
+            let id = doc.new_object_id();
+            font.add_to(doc, id)?;
+            shared.font = Some(id);
+        }
         Mark::Image { img, .. } => {
             let mut image = img.image.clone();
             if let Some(alpha) = &img.alpha {

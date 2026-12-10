@@ -203,6 +203,32 @@ def form():
     c.save()
 
 
+def form_fill():
+    """form-fill.pdf: every kind of field to fill: text, multiline, comb, radio, check box, choice, list."""
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(out("form-fill.pdf"), pagesize=A4)
+    f = c.acroForm
+    c.setFont("Helvetica", 11)
+    rows = [("Name:", 780), ("Notiz:", 700), ("PLZ:", 660), ("Versand:", 620), ("Bezahlt:", 580),
+            ("Zahlart:", 540), ("Extras:", 480)]
+    for label, y in rows:
+        c.drawString(56, y, label)
+    f.textfield(name="name", x=150, y=770, width=250, height=20, value="", fontSize=0)
+    f.textfield(name="notiz", x=150, y=690, width=250, height=50, value="", fieldFlags="multiline", fontSize=10)
+    f.textfield(name="plz", x=150, y=650, width=100, height=20, value="", fieldFlags="comb", maxlen=5)
+    for i, opt in enumerate(["Post", "Abholung"]):
+        f.radio(name="versand", value=opt, selected=i == 0, x=150 + i * 80, y=615, size=14)
+        c.drawString(170 + i * 80, 618, opt)
+    f.checkbox(name="bezahlt", x=150, y=575, size=14, checked=False)
+    f.choice(name="zahlart", options=["Überweisung", "Lastschrift", "Bar"], value="Lastschrift",
+             x=150, y=530, width=150, height=20)
+    f.listbox(name="extras", options=["Montage", "Entsorgung", "Wartung"], value=["Montage"],
+              x=150, y=450, width=150, height=50, fieldFlags="multiSelect")
+    c.showPage()
+    c.save()
+
+
 def images():
     """Small stamp images: PNG with alpha, PNG with palette and transparency, JPEG in RGB and CMYK."""
     from PIL import Image, ImageDraw
@@ -280,6 +306,7 @@ if __name__ == "__main__":
     pdfa()
     pypdf_variants()
     form()
+    form_fill()
     images()
     fonts()
     print("\n".join(sorted(f for f in os.listdir(OUT) if f.endswith(".pdf"))))

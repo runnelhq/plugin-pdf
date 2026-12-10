@@ -5,6 +5,7 @@ pub mod arrange;
 pub mod assemble;
 pub mod attachments;
 pub mod extract;
+pub mod fill;
 pub mod fontfile;
 pub mod fonts;
 pub mod form;
@@ -42,5 +43,6 @@ pub fn plugin() -> Plugin {
     p.action(protect::decrypt_action());
     p.action(metadata::action());
     p.action(stamp::action());
+    p.action(fill::action());
     p
 }
