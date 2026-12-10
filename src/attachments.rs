@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::guard;
 use crate::info::{dict_at, pdf_date, refs};
 use crate::limits::{self, MAX_STREAM};
+use crate::output::{io_reason, shown_path};
 
 #[derive(Debug, Clone, Deserialize, Config)]
 #[serde(default, rename_all = "camelCase")]
@@ -401,32 +402,10 @@ fn write(found: &mut [(Attachment, Vec<u8>)], folder: &Path, shown: &str, if_exi
         if if_exists == "skip" && t.exists() {
             continue;
         }
-        let tmp = folder.join(format!(".{n}.{}.tmp", std::process::id()));
-        std::fs::write(&tmp, data)
-            .and_then(|()| std::fs::rename(&tmp, t))
-            .map_err(|e| {
-                let _ = std::fs::remove_file(&tmp);
-                format!("cannot write {n} to {shown}: {}", io_reason(&e))
-            })?;
+        crate::output::write(t, &format!("{n} in {shown}"), data)?;
         a.path = Some(shown_path(shown, n));
     }
     Ok(())
-}
-
-/// The path of a written file as the workflow gave the folder; on Windows with \ only, like
-/// the paths of Runnel.
-fn shown_path(folder: &str, name: &str) -> String {
-    let p = Path::new(folder).join(name).to_string_lossy().into_owned();
-    if cfg!(windows) { p.replace('/', "\\") } else { p }
-}
-
-fn io_reason(e: &std::io::Error) -> &'static str {
-    match e.kind() {
-        std::io::ErrorKind::PermissionDenied => "access denied",
-        std::io::ErrorKind::NotFound => "not found",
-        std::io::ErrorKind::StorageFull => "the disk is full",
-        _ => "an error of the file system",
-    }
 }
 
 #[cfg(test)]

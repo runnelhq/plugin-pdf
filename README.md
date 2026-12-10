@@ -12,7 +12,7 @@ Machbarkeitsprüfung in [docs/MACHBARKEIT.md](docs/MACHBARKEIT.md).
 | | |
 |---|---|
 | Namensraum | `pdf` |
-| Bausteine | Actions `pdf.info`, `pdf.text`, `pdf.attachments` und `pdf.form-read`, Transforms `pdf.text` und `pdf.form-read`; geplant zum Bearbeiten: `pdf.merge`, `pdf.split`, `pdf.pages`, `pdf.encrypt`, `pdf.decrypt`, `pdf.metadata`, `pdf.stamp`, `pdf.form-fill` |
+| Bausteine | Lesen: Actions `pdf.info`, `pdf.text`, `pdf.attachments` und `pdf.form-read`, Transforms `pdf.text` und `pdf.form-read`. Bearbeiten: Actions `pdf.merge` und `pdf.pages`; geplant `pdf.split`, `pdf.encrypt`, `pdf.decrypt`, `pdf.metadata`, `pdf.stamp`, `pdf.form-fill` |
 | Später | Erzeugen mit Typst (`pdf.output`, `pdf.render`), E-Rechnung in der PDF erkennen |
 | Runnel | Dateinamen nach ADR 0032; die Datei `pdf.plugin.yaml` verlangt `requires: ">=1.0"` |
 | Lizenz | MIT |
@@ -242,6 +242,60 @@ links:
   - { from: form, to: result }
 ```
 
+## Bearbeiten: `pdf.merge`, `pdf.pages`
+
+Die Actions schreiben neue PDF-Dateien aus den Seiten vorhandener. Für alle gilt:
+
+- Eingaben werden wie beim Lesen geprüft (Grenzen unten); das Ergebnis hat höchstens 10.000 Seiten.
+- Geschrieben wird über eine temporäre Datei im selben Ordner, die erst am Ende umbenannt wird; der Ordner wird
+  angelegt. `ifExists`: `fail` (Vorgabe) oder `replace`, geprüft, bevor etwas geschrieben wird.
+- Übernommen werden die Seiten mit Inhalt, Links und Anmerkungen (geerbte Ressourcen, Größe und Drehung werden an
+  der Seite festgehalten), Formularfelder mit einem Widget auf einer übernommenen Seite und die Metadaten (`Info`)
+  der ersten Datei.
+- Nicht übernommen werden Lesezeichen, benannte Ziele, JavaScript des Dokuments, XFA-Daten und die Struktur von
+  Tagged PDF. Links auf weggelassene Seiten führen ins Leere.
+- Das Ergebnis ist **nicht verschlüsselt**, auch wenn eine Eingabe ein Kennwort brauchte (Verschlüsseln kommt mit
+  `pdf.encrypt`).
+
+### `pdf.merge`
+
+| Feld | Bedeutung |
+|---|---|
+| `files` | Liste der Dateien in ihrer Reihenfolge (Pflicht), je Eintrag `path` (Pflicht), `pages` (z. B. `1-3,7` oder `2-`, in dieser Reihenfolge; leer für alle) und `password` (Secret); höchstens 1.000 Dateien und 400 MB zusammen |
+| `output` | neue Datei (Pflicht) |
+| `ifExists` | `fail` (Vorgabe) oder `replace` |
+| `bookmarks` | `files` (Vorgabe): ein Lesezeichen je Datei mit ihrem Namen ohne `.pdf`; `none`: keine |
+
+Ergebnis: `path` (wie in `output`) und `pageCount`. Formularfelder einer späteren Datei, deren Name schon vergeben
+ist, bekommen die Nummer ihrer Datei angehängt (`kunde` aus der zweiten Datei wird `kunde_2`); das Log nennt sie.
+
+```yaml
+- id: report
+  type: pdf.merge
+  with:
+    files:
+      - path: in/deckblatt.pdf
+      - path: in/bericht.pdf
+        pages: 2-
+      - path: "{{ results.anlage.output.path }}"
+    output: out/bericht.pdf
+```
+
+### `pdf.pages`
+
+| Feld | Bedeutung |
+|---|---|
+| `path`, `password` | Datei (Pflicht) und Kennwort (Secret) |
+| `pages` | Seiten in der neuen Reihenfolge, z. B. `3,1-2`; eine Seite darf mehrmals vorkommen. Leer: alle |
+| `reverse` | Reihenfolge umdrehen (nach `pages`) |
+| `rotate` | um so viele Grad im Uhrzeigersinn drehen: `0`, `90`, `180`, `270` (`-90` ist `270`); zur vorhandenen Drehung |
+| `rotatePages` | welche Seiten gedreht werden, nach ihrer Nummer in der Datei, z. B. `2,4`; leer: alle |
+| `output` | neue Datei (Pflicht); darf `path` sein, um die Datei selbst zu ändern (mit `ifExists: replace`) |
+| `ifExists` | `fail` (Vorgabe) oder `replace` |
+
+Ergebnis: `path` und `pageCount`. Seiten hinter dem Ende sind bei beiden Actions ein Fehler, keine Warnung wie bei
+`pdf.text`.
+
 ## Grenzen
 
 Jede Datei wird vor dem Lesen geprüft (Befund in [docs/MACHBARKEIT.md](docs/MACHBARKEIT.md#bösartige-und-kaputte-dateien)):
@@ -282,9 +336,9 @@ Das Rust-SDK kommt als Git-Tag (`v0.3.1`, siehe `Cargo.toml`); die Bibliotheken 
 | Tests (Dateien aus `testdata/`, Kennwörter, Ablehnungen, präparierte Dateien) | `make test` |
 | Lint (rustfmt, Clippy für Linux- und Windows-Code) | `make lint` |
 | Benchmark (Seiten je Sekunde von `pdf.text`) | `make bench` |
-| Zufällig veränderte Dateien (wöchentlich in der CI mit 200.000 Durchläufen) | `make fuzz FUZZ_ITERATIONS=20000` |
+| Zufällig veränderte Dateien durch Lesen und Bearbeiten (wöchentlich in der CI mit 200.000 Durchläufen) | `make fuzz FUZZ_ITERATIONS=20000` |
 | Lizenzen und Schwachstellen | `make deny` |
 | Release-Archiv mit Lizenzhinweisen und `SHA256SUMS` | `make dist`; Release: Tag `v0.1.0` (Workflow `release.yml`) |
-| Test gegen Runnel (Workflows mit `pdf.info` und `pdf.attachments`, Pipelines mit `pdf.text` und `pdf.form-read`, Katalog des Editors) | `make runnel-test RUNNEL_BIN=../runnel/bin/runnel` |
+| Test gegen Runnel (Workflows mit `pdf.info`, `pdf.attachments`, `pdf.merge` und `pdf.pages`, Pipelines mit `pdf.text` und `pdf.form-read`, Katalog des Editors) | `make runnel-test RUNNEL_BIN=../runnel/bin/runnel` |
 
 Herkunft der Testdateien: [testdata/README.md](testdata/README.md); neu erzeugen mit `scripts/testdata.py`.
