@@ -102,7 +102,7 @@ Selbst bauen: `make dist` (Linux) bzw. `scripts/dist.sh x86_64-pc-windows-msvc` 
 
 ## Entwickeln
 
-Das Rust-SDK kommt als Git-Tag (`v0.3.0`, siehe `Cargo.toml`); die Bibliotheken für PDF sind fest gepinnt
+Das Rust-SDK kommt als Git-Tag (`v0.3.1`, siehe `Cargo.toml`); die Bibliotheken für PDF sind fest gepinnt
 (`hayro-interpret` ist laut eigener Beschreibung noch in Entwicklung). Regeln für Beiträge: [AGENTS.md](AGENTS.md).
 
 | Zweck | Befehl |

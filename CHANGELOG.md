@@ -10,6 +10,6 @@
   einem eigenen Thread; ein Panic einer Bibliothek beendet nur den Aufruf.
 - Machbarkeitsprüfung (P13-0) in `docs/MACHBARKEIT.md`: Rust allein, Text mit `hayro-interpret`, Bearbeiten mit
   `lopdf`.
-- Rust-SDK `v0.3.0`; `lopdf` 0.48.0, `hayro-interpret` 0.7.0, `hayro-syntax` 0.7.2, `kurbo` 0.13.1 (fest gepinnt).
+- Rust-SDK `v0.3.1`, `serde` 1.0.230 (1.0.229 ist zurückgezogen); `lopdf` 0.48.0, `hayro-interpret` 0.7.0, `hayro-syntax` 0.7.2, `kurbo` 0.13.1 (fest gepinnt).
 - Fuzz-Ziel aus zufällig veränderten Testdateien (`make fuzz`, wöchentlich in der CI); Test gegen Runnel mit
   Workflow und Katalog des Editors (`make runnel-test`).
