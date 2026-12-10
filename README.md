@@ -12,7 +12,7 @@ Machbarkeitsprüfung in [docs/MACHBARKEIT.md](docs/MACHBARKEIT.md).
 | | |
 |---|---|
 | Namensraum | `pdf` |
-| Bausteine | Lesen: Actions `pdf.info`, `pdf.text`, `pdf.attachments` und `pdf.form-read`, Transforms `pdf.text` und `pdf.form-read`. Bearbeiten: Actions `pdf.merge` und `pdf.pages`; geplant `pdf.split`, `pdf.encrypt`, `pdf.decrypt`, `pdf.metadata`, `pdf.stamp`, `pdf.form-fill` |
+| Bausteine | Lesen: Actions `pdf.info`, `pdf.text`, `pdf.attachments` und `pdf.form-read`, Transforms `pdf.text` und `pdf.form-read`. Bearbeiten: Actions `pdf.merge`, `pdf.split` und `pdf.pages`; geplant `pdf.encrypt`, `pdf.decrypt`, `pdf.metadata`, `pdf.stamp`, `pdf.form-fill` |
 | Später | Erzeugen mit Typst (`pdf.output`, `pdf.render`), E-Rechnung in der PDF erkennen |
 | Runnel | Dateinamen nach ADR 0032; die Datei `pdf.plugin.yaml` verlangt `requires: ">=1.0"` |
 | Lizenz | MIT |
@@ -242,9 +242,9 @@ links:
   - { from: form, to: result }
 ```
 
-## Bearbeiten: `pdf.merge`, `pdf.pages`
+## Bearbeiten: `pdf.merge`, `pdf.split`, `pdf.pages`
 
-Die Actions schreiben neue PDF-Dateien aus den Seiten vorhandener. Für alle gilt:
+Die drei Actions schreiben neue PDF-Dateien aus den Seiten vorhandener. Für alle gilt:
 
 - Eingaben werden wie beim Lesen geprüft (Grenzen unten); das Ergebnis hat höchstens 10.000 Seiten.
 - Geschrieben wird über eine temporäre Datei im selben Ordner, die erst am Ende umbenannt wird; der Ordner wird
@@ -281,6 +281,20 @@ ist, bekommen die Nummer ihrer Datei angehängt (`kunde` aus der zweiten Datei w
     output: out/bericht.pdf
 ```
 
+### `pdf.split`
+
+| Feld | Bedeutung |
+|---|---|
+| `path`, `password` | Datei (Pflicht) und Kennwort (Secret) |
+| `ranges` | eine Datei je Teil, durch Komma getrennt, jeder Teil eine Seite oder ein Bereich, z. B. `1-2,3,4-` |
+| `every` | ohne `ranges`: alle n Seiten eine neue Datei (Vorgabe 1, also je Seite) |
+| `folder` | Ordner für die neuen Dateien (Pflicht) |
+| `name` | Muster der Dateinamen, Vorgabe `{name}-{n}.pdf`: `{name}` Name der Datei ohne `.pdf`, `{n}` Nummer des Teils (mit Nullen vorn, damit die Namen sortieren), `{from}` und `{to}` erste und letzte Seite. Ergibt es einen Namen zweimal, ist das ein Fehler |
+| `ifExists` | `fail` (Vorgabe) oder `replace`, für alle Dateien geprüft, bevor die erste geschrieben wird |
+
+Ergebnis: `files`, je Teil `path`, `firstPage`, `lastPage` und `pageCount`. Ein Teil bekommt nur die Objekte seiner
+Seiten, nicht die ganze Datei.
+
 ### `pdf.pages`
 
 | Feld | Bedeutung |
@@ -293,7 +307,7 @@ ist, bekommen die Nummer ihrer Datei angehängt (`kunde` aus der zweiten Datei w
 | `output` | neue Datei (Pflicht); darf `path` sein, um die Datei selbst zu ändern (mit `ifExists: replace`) |
 | `ifExists` | `fail` (Vorgabe) oder `replace` |
 
-Ergebnis: `path` und `pageCount`. Seiten hinter dem Ende sind bei beiden Actions ein Fehler, keine Warnung wie bei
+Ergebnis: `path` und `pageCount`. Seiten hinter dem Ende sind bei allen drei Actions ein Fehler, keine Warnung wie bei
 `pdf.text`.
 
 ## Grenzen
@@ -339,6 +353,6 @@ Das Rust-SDK kommt als Git-Tag (`v0.3.1`, siehe `Cargo.toml`); die Bibliotheken 
 | Zufällig veränderte Dateien durch Lesen und Bearbeiten (wöchentlich in der CI mit 200.000 Durchläufen) | `make fuzz FUZZ_ITERATIONS=20000` |
 | Lizenzen und Schwachstellen | `make deny` |
 | Release-Archiv mit Lizenzhinweisen und `SHA256SUMS` | `make dist`; Release: Tag `v0.1.0` (Workflow `release.yml`) |
-| Test gegen Runnel (Workflows mit `pdf.info`, `pdf.attachments`, `pdf.merge` und `pdf.pages`, Pipelines mit `pdf.text` und `pdf.form-read`, Katalog des Editors) | `make runnel-test RUNNEL_BIN=../runnel/bin/runnel` |
+| Test gegen Runnel (Workflows mit `pdf.info`, `pdf.attachments`, `pdf.merge`, `pdf.split` und `pdf.pages`, Pipelines mit `pdf.text` und `pdf.form-read`, Katalog des Editors) | `make runnel-test RUNNEL_BIN=../runnel/bin/runnel` |
 
 Herkunft der Testdateien: [testdata/README.md](testdata/README.md); neu erzeugen mit `scripts/testdata.py`.

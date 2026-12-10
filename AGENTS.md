@@ -29,8 +29,8 @@ Es gelten die Regeln aus [AGENTS.md von Runnel](https://github.com/runnelhq/runn
 | `src/extract.rs` | `pdf.text` als Action und Transform |
 | `src/pages.rs` | Auswahl von Seiten (`1-3,7`, `10-`) |
 | `src/form.rs` | `pdf.form-read` als Action und Transform: Felder des AcroForm mit geerbten Werten, XFA erkennen |
-| `src/assemble.rs` | Neues Dokument aus Seiten geprüfter Dokumente: eigene Nummerierung, geerbte Attribute, Formularfelder der Seiten mit eindeutigen Namen, Lesezeichen |
-| `src/merge.rs`, `src/arrange.rs` | Actions `pdf.merge`, `pdf.pages` |
+| `src/assemble.rs` | Neues Dokument aus Seiten geprüfter Dokumente: eigene Nummerierung, geerbte Attribute, Formularfelder der Seiten mit eindeutigen Namen, Lesezeichen; `slim` für Teile von `pdf.split` |
+| `src/merge.rs`, `src/split.rs`, `src/arrange.rs` | Actions `pdf.merge`, `pdf.split`, `pdf.pages` |
 | `src/output.rs` | Dateien schreiben über eine temporäre Datei, `ifExists` |
 | `src/attachments.rs` | Action `pdf.attachments`: Anhänge finden, Namen bereinigen, schreiben mit `ifExists` |
 | `tests/` | `info.rs` (Dateien, Kennwörter, Ablehnungen, präparierte Dateien), `text.rs`, `attachments.rs`, `form.rs`, `edit.rs`, `fuzz.rs`, `bench.rs`, `with_runnel.rs`; Helfer und präparierte Dateien in `common/` |

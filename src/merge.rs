@@ -64,7 +64,7 @@ pub struct WrittenOutput {
     pub page_count: usize,
 }
 
-/// Limits and what is taken over, the same for pdf.merge and pdf.pages.
+/// Limits and what is taken over, the same for pdf.merge, pdf.split and pdf.pages.
 pub fn editing_limits(r: Reference) -> Reference {
     r.limit("Files up to 200 MB, checked like in pdf.info; the result has at most 10,000 pages and 2,000,000 objects.")
         .limit("Taken over: the pages with their content, links and annotations, form fields with a widget on a page taken, and the document information of the first file. Not taken over: bookmarks, named destinations, JavaScript of the document, XFA data and the structure of tagged PDFs; links to pages left out go nowhere.")

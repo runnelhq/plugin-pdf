@@ -222,14 +222,14 @@ links:
         "{out}"
     );
 
-    // editing: merge with a range, reverse and turn into a new file
+    // editing: merge with a range, split into single pages, reverse into a new file
     p.write_file(
         "workflows/edit.workflow.yaml",
         r#"kind: Workflow
 apiVersion: runnel/v1
 outputs:
   - name: EDIT
-    value: "{{ results.merge.output.pageCount }}|{{ results.pages.output.pageCount }}"
+    value: "{{ results.merge.output.pageCount }}|{{ join(map(results.split.output.files, #.path), ',') }}|{{ results.pages.output.pageCount }}"
 actions:
   - id: start
     type: core.start
@@ -241,24 +241,42 @@ actions:
         - path: in/scan.pdf
           pages: "1"
       output: out/merged.pdf
+  - id: split
+    type: pdf.split
+    with:
+      path: "{{ results.merge.output.path }}"
+      folder: out/parts
+      name: "page-{n}.pdf"
   - id: pages
     type: pdf.pages
     with:
-      path: "{{ results.merge.output.path }}"
+      path: out/merged.pdf
       reverse: true
       rotate: 90
       output: out/reversed.pdf
 links:
   - { from: start, to: merge }
-  - { from: merge, to: pages }
+  - { from: merge, to: split }
+  - { from: split, to: pages }
 "#,
     );
     let (out, code) = p.validate();
     assert_eq!(code, 0, "{out}");
     let (out, code) = p.run("workflows/edit.workflow.yaml", &[]);
     assert_eq!(code, 0, "{out}");
-    assert!(out.contains(r#"output EDIT = "2|2""#), "{out}");
-    for f in ["out/merged.pdf", "out/reversed.pdf"] {
+    let part = |n: u32| {
+        std::path::Path::new("out")
+            .join("parts")
+            .join(format!("page-{n}.pdf"))
+            .display()
+            .to_string()
+            .replace('\\', "\\\\")
+    };
+    assert!(
+        out.contains(&format!("output EDIT = \"2|{},{}|2\"", part(1), part(2))),
+        "{out}"
+    );
+    for f in ["out/merged.pdf", "out/parts/page-2.pdf", "out/reversed.pdf"] {
         assert!(std::fs::read(p.dir.join(f)).unwrap().starts_with(b"%PDF-"), "{f}");
     }
 
@@ -277,6 +295,7 @@ links:
         ("actions", "pdf.form-read"),
         ("transforms", "pdf.form-read"),
         ("actions", "pdf.merge"),
+        ("actions", "pdf.split"),
         ("actions", "pdf.pages"),
     ] {
         let d = catalog[list]

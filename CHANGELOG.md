@@ -18,7 +18,8 @@
   Datei, ein Feld je Formularfeld): Text, Checkbox, Radio, Auswahl und Liste, volle Namen mit Punkt. XFA-Formulare
   werden erkannt und gemeldet, nicht gelesen.
 - Bearbeiten: `pdf.merge` (Dateien oder Seitenbereiche zu einer PDF, Lesezeichen je Datei, doppelte Namen von
-  Formularfeldern umbenannt) und `pdf.pages` (Seiten auswählen, ordnen, umdrehen und drehen). Geschrieben wird über eine temporäre
+  Formularfeldern umbenannt), `pdf.split` (nach Bereichen oder alle n Seiten, Muster für Dateinamen, Liste der
+  Dateien) und `pdf.pages` (Seiten auswählen, ordnen, umdrehen und drehen). Geschrieben wird über eine temporäre
   Datei mit `ifExists` (`replace|fail`), geprüft bevor etwas geschrieben wird. `pdf.attachments` schreibt genauso.
 - Grenzen für jede Datei vor dem Lesen: 200 MB, 10.000 Seiten, 2.000.000 Objekte, 64 MB je entpacktem Stream und
   512 MB zusammen, Inhalts-Streams mit höchstens 1.000.000 Operatoren und `q` höchstens 64 tief. Gelesen wird in

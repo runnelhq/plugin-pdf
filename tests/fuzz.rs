@@ -1,6 +1,6 @@
 //! Random input for reading (without a fuzzing toolchain): the files in testdata/ and the
-//! crafted ones, changed at random, go through pdf.info, pdf.attachments, pdf.form-read and the assembly of pdf.merge and
-//! pdf.pages. It must not crash the process (a
+//! crafted ones, changed at random, go through pdf.info, pdf.attachments, pdf.form-read and the assembly of pdf.merge, pdf.split
+//! and pdf.pages. It must not crash the process (a
 //! stack overflow or abort ends the test), and no file may take long. A panic is caught like
 //! in the plugin and counted. RUNNEL_FUZZ_ITERATIONS sets the number of runs (default 200;
 //! the weekly CI job runs many more), RUNNEL_FUZZ_SEED the start.
@@ -127,7 +127,7 @@ fn random_files() {
             pdf::attachments::list(&data, "", "x.pdf", "", &Cancel::default())?;
             let checked = pdf::guard::open(&data, "", "x.pdf", &Cancel::default())?;
             pdf::form::read_form(&checked.doc, "x.pdf")?;
-            // editing: the pages reversed and turned, the file twice
+            // editing: the pages reversed and turned, the file twice, a part of it
             let n = checked.doc.get_pages().len();
             let picks: Vec<Pick> = (0..2 * n)
                 .map(|i| Pick {
@@ -141,6 +141,18 @@ fn random_files() {
                 ("y.pdf".to_string(), checked.doc.clone()),
             ];
             pdf::assemble::save(&mut pdf::assemble::assemble(docs, &picks, &[(0, "x".into())])?.doc)?;
+            let ids = pdf::assemble::page_ids(&checked.doc);
+            let part: Vec<usize> = (1..=n.min(2)).collect();
+            let slim = pdf::assemble::slim(&checked.doc, &ids, &part, "x.pdf")?;
+            let picks: Vec<Pick> = part
+                .iter()
+                .map(|&page| Pick {
+                    source: 0,
+                    page,
+                    rotate: 0,
+                })
+                .collect();
+            pdf::assemble::save(&mut pdf::assemble::assemble(vec![("x.pdf".to_string(), slim)], &picks, &[])?.doc)?;
             Ok(info)
         });
         let took = started.elapsed();
