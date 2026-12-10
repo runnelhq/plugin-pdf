@@ -1,4 +1,5 @@
-//! The plugin in Runnel itself (RUNNEL_BIN): a workflow with pdf.info, a refusal and the catalog.
+//! The plugin in Runnel itself (RUNNEL_BIN): workflows and pipelines with each building block, a
+//! refusal and the catalog.
 
 use runnel_plugin::testing::Project;
 
@@ -221,6 +222,46 @@ links:
         "{out}"
     );
 
+    // editing: merge with a range, reverse and turn into a new file
+    p.write_file(
+        "workflows/edit.workflow.yaml",
+        r#"kind: Workflow
+apiVersion: runnel/v1
+outputs:
+  - name: EDIT
+    value: "{{ results.merge.output.pageCount }}|{{ results.pages.output.pageCount }}"
+actions:
+  - id: start
+    type: core.start
+  - id: merge
+    type: pdf.merge
+    with:
+      files:
+        - path: in/pdfa-3.pdf
+        - path: in/scan.pdf
+          pages: "1"
+      output: out/merged.pdf
+  - id: pages
+    type: pdf.pages
+    with:
+      path: "{{ results.merge.output.path }}"
+      reverse: true
+      rotate: 90
+      output: out/reversed.pdf
+links:
+  - { from: start, to: merge }
+  - { from: merge, to: pages }
+"#,
+    );
+    let (out, code) = p.validate();
+    assert_eq!(code, 0, "{out}");
+    let (out, code) = p.run("workflows/edit.workflow.yaml", &[]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains(r#"output EDIT = "2|2""#), "{out}");
+    for f in ["out/merged.pdf", "out/reversed.pdf"] {
+        assert!(std::fs::read(p.dir.join(f)).unwrap().starts_with(b"%PDF-"), "{f}");
+    }
+
     // a missing file fails the step with a readable message
     let (out, code) = p.run("workflows/info.workflow.yaml", &["FILE=in/missing.pdf"]);
     assert_ne!(code, 0, "{out}");
@@ -235,6 +276,8 @@ links:
         ("actions", "pdf.attachments"),
         ("actions", "pdf.form-read"),
         ("transforms", "pdf.form-read"),
+        ("actions", "pdf.merge"),
+        ("actions", "pdf.pages"),
     ] {
         let d = catalog[list]
             .as_array()

@@ -1,12 +1,16 @@
 //! The Runnel plugin pdf: reads and edits PDF files. Files from outside pass `guard::open`
 //! first (limits, see README); text comes from hayro-interpret, everything else from lopdf.
 
+pub mod arrange;
+pub mod assemble;
 pub mod attachments;
 pub mod extract;
 pub mod form;
 pub mod guard;
 pub mod info;
 pub mod limits;
+pub mod merge;
+pub mod output;
 pub mod pages;
 pub mod text;
 
@@ -24,5 +28,7 @@ pub fn plugin() -> Plugin {
     p.action(attachments::action());
     p.action(form::action());
     p.transform(form::transform());
+    p.action(merge::action());
+    p.action(arrange::action());
     p
 }

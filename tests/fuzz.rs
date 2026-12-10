@@ -1,5 +1,6 @@
 //! Random input for reading (without a fuzzing toolchain): the files in testdata/ and the
-//! crafted ones, changed at random, go through pdf.info, pdf.attachments and pdf.form-read. It must not crash the process (a
+//! crafted ones, changed at random, go through pdf.info, pdf.attachments, pdf.form-read and the assembly of pdf.merge and
+//! pdf.pages. It must not crash the process (a
 //! stack overflow or abort ends the test), and no file may take long. A panic is caught like
 //! in the plugin and counted. RUNNEL_FUZZ_ITERATIONS sets the number of runs (default 200;
 //! the weekly CI job runs many more), RUNNEL_FUZZ_SEED the start.
@@ -8,6 +9,7 @@ mod common;
 
 use std::time::{Duration, Instant};
 
+use pdf::assemble::Pick;
 use runnel_plugin::Cancel;
 
 /// xorshift64*: enough randomness for mutations, the same on every platform.
@@ -125,6 +127,20 @@ fn random_files() {
             pdf::attachments::list(&data, "", "x.pdf", "", &Cancel::default())?;
             let checked = pdf::guard::open(&data, "", "x.pdf", &Cancel::default())?;
             pdf::form::read_form(&checked.doc, "x.pdf")?;
+            // editing: the pages reversed and turned, the file twice
+            let n = checked.doc.get_pages().len();
+            let picks: Vec<Pick> = (0..2 * n)
+                .map(|i| Pick {
+                    source: i / n,
+                    page: n - i % n,
+                    rotate: 90,
+                })
+                .collect();
+            let docs = vec![
+                ("x.pdf".to_string(), checked.doc.clone()),
+                ("y.pdf".to_string(), checked.doc.clone()),
+            ];
+            pdf::assemble::save(&mut pdf::assemble::assemble(docs, &picks, &[(0, "x".into())])?.doc)?;
             Ok(info)
         });
         let took = started.elapsed();

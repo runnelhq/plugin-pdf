@@ -1,6 +1,8 @@
 //! A selection of pages like "1-3,7,10-": numbers from 1, ranges with an open end; empty
 //! means all pages.
 
+use crate::limits::MAX_PAGES;
+
 /// At most this many characters in a selection.
 const MAX_LEN: usize = 1000;
 
@@ -50,6 +52,27 @@ impl Pages {
     pub fn contains(&self, n: usize) -> bool {
         self.0.is_empty() || self.0.iter().any(|&(a, b)| n >= a && b.is_none_or(|b| n <= b))
     }
+
+    /// The selected pages of a document with `count` pages in the order of the selection,
+    /// repeats included; a page beyond the last is an error, not left out.
+    pub fn list(&self, count: usize) -> Result<Vec<usize>, String> {
+        if self.0.is_empty() {
+            return Ok((1..=count).collect());
+        }
+        let mut out = Vec::new();
+        for &(a, b) in &self.0 {
+            let end = b.unwrap_or(count);
+            if a > count || end > count {
+                let n = if a > count { a } else { end };
+                return Err(format!("pages: page {n} does not exist; the file has {count} pages"));
+            }
+            if out.len() + (end + 1 - a) > MAX_PAGES {
+                return Err(format!("pages selects more than {MAX_PAGES} pages"));
+            }
+            out.extend(a..=end);
+        }
+        Ok(out)
+    }
 }
 
 /// Whether a value of the configuration is still a variable (checked again in the run).
@@ -85,5 +108,28 @@ mod tests {
             assert!(e.contains(want), "{s}: {e}");
         }
         assert!(Pages::parse(&"1,".repeat(600)).unwrap_err().contains("longer than"));
+    }
+
+    #[test]
+    fn lists() {
+        assert_eq!(Pages::parse("3,1-2,2-").unwrap().list(4).unwrap(), [3, 1, 2, 2, 3, 4]);
+        assert_eq!(Pages::parse("").unwrap().list(3).unwrap(), [1, 2, 3]);
+        assert!(
+            Pages::parse("5")
+                .unwrap()
+                .list(4)
+                .unwrap_err()
+                .contains("page 5 does not exist")
+        );
+        assert!(
+            Pages::parse("2-9")
+                .unwrap()
+                .list(4)
+                .unwrap_err()
+                .contains("page 9 does not exist")
+        );
+        assert!(Pages::parse("5-").unwrap().list(4).unwrap_err().contains("page 5"));
+        let many = Pages::parse("1-9999,".repeat(3).trim_end_matches(',')).unwrap();
+        assert!(many.list(9999).unwrap_err().contains("more than 10000"));
     }
 }
