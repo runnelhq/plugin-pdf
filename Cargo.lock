@@ -602,7 +602,7 @@ dependencies = [
 
 [[package]]
 name = "runnel-plugin-pdf"
-version = "0.1.0"
+version = "0.1.0-rc.1"
 dependencies = [
  "flate2",
  "getrandom",

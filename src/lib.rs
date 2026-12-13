@@ -26,7 +26,7 @@ pub mod text;
 use runnel_plugin::Plugin;
 
 /// Must match version in pdf.plugin.yaml (a test checks it).
-pub const VERSION: &str = "0.1.0";
+pub const VERSION: &str = "0.1.0-rc.1";
 
 /// The plugin with its actions and transforms; main serves it, the tests call it directly.
 pub fn plugin() -> Plugin {

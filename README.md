@@ -7,7 +7,7 @@ Apache-2.0). Plan: [Roadmap der Plugins](https://github.com/runnelhq/runnel/blob
 (P13) und die [Issues](https://github.com/runnelhq/plugin-pdf/issues) dieses Repositorys; Befund der
 Machbarkeitsprüfung in [docs/MACHBARKEIT.md](docs/MACHBARKEIT.md).
 
-**Stand:** v0.1.0 – Lesen und Bearbeiten sind fertig; Erzeugen mit Typst und E-Rechnung kommen später.
+**Stand:** v0.1.0-rc.1 (Release Candidate von v0.1.0) – Lesen und Bearbeiten sind fertig; Erzeugen mit Typst und E-Rechnung kommen später.
 
 | | |
 |---|---|
@@ -487,7 +487,7 @@ Das Rust-SDK kommt als Git-Tag (`v0.3.1`, siehe `Cargo.toml`); die Bibliotheken 
 | Benchmark (Seiten je Sekunde von `pdf.text`) | `make bench` |
 | Zufällig veränderte Dateien durch Lesen und Bearbeiten (wöchentlich in der CI mit 200.000 Durchläufen) | `make fuzz FUZZ_ITERATIONS=20000` |
 | Lizenzen und Schwachstellen | `make deny` |
-| Release-Archiv mit Lizenzhinweisen und `SHA256SUMS` | `make dist`; Release: Tag `v0.1.0` (Workflow `release.yml`) |
+| Release-Archiv mit Lizenzhinweisen und `SHA256SUMS` | `make dist`; Release: Tag `vX.Y.Z` passend zu `version` in `pdf.plugin.yaml` (Workflow `release.yml`) |
 | Test gegen Runnel (Workflows mit `pdf.info`, `pdf.attachments`, `pdf.merge`, `pdf.split`, `pdf.pages`, `pdf.encrypt`, `pdf.metadata`, `pdf.decrypt`, `pdf.stamp` und `pdf.form-fill`, Pipelines mit `pdf.text` und `pdf.form-read`, Katalog des Editors) | `make runnel-test RUNNEL_BIN=../runnel/bin/runnel` |
 
 Herkunft der Testdateien: [testdata/README.md](testdata/README.md); neu erzeugen mit `scripts/testdata.py`.
