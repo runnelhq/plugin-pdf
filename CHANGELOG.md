@@ -1,6 +1,6 @@
 # Änderungen
 
-## v0.1.0 (2026-12-10)
+## v0.1.0-rc.1 (2026-12-13)
 
 - Action `pdf.info`: Seitenzahl, Version, Metadaten (Titel, Autor, Zeitpunkte als RFC 3339 …), Verschlüsselung,
   PDF/A-Stufe, ob die Seiten lesbaren Text haben (`hasText`, `textPages`; `false` bei Scans), Zahl der
