@@ -19,7 +19,7 @@ const MAX_TOTAL: u64 = 2 * MAX_FILE;
 #[serde(default)]
 pub struct MergeFile {
     /// PDF file, relative to the project folder or absolute
-    #[runnel(required, example = "in/cover.pdf")]
+    #[runnel(path, required, example = "in/cover.pdf")]
     pub path: String,
     /// Pages of this file in the order given, e.g. 1-3,7 or 2-; empty: all
     #[runnel(example = "1-3")]
@@ -36,7 +36,7 @@ pub struct MergeConfig {
     #[runnel(required)]
     pub files: Vec<MergeFile>,
     /// The new PDF file, relative to the project folder or absolute; its folder is created if missing
-    #[runnel(required, example = "out/merged.pdf")]
+    #[runnel(path, required, example = "out/merged.pdf")]
     pub output: String,
     /// If output exists: replace it, or fail before anything is written
     #[runnel(values = "replace|fail", default = "fail")]

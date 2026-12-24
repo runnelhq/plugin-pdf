@@ -201,10 +201,10 @@ pub fn inherit(doc: &Document, id: ObjectId) -> Dictionary {
     while let Some(pid) = parent.filter(|p| seen.len() < 32 && seen.insert(*p)) {
         let Ok(node) = doc.get_dictionary(pid) else { break };
         for key in INHERITED {
-            if !page.has(key) {
-                if let Ok(v) = node.get(key) {
-                    page.set(key.to_vec(), v.clone());
-                }
+            if !page.has(key)
+                && let Ok(v) = node.get(key)
+            {
+                page.set(key.to_vec(), v.clone());
             }
         }
         parent = node.get(b"Parent").and_then(Object::as_reference).ok();

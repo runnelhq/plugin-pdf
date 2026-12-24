@@ -17,7 +17,7 @@ use crate::pages::Pages;
 #[serde(default, rename_all = "camelCase")]
 pub struct SplitConfig {
     /// PDF file, relative to the project folder or absolute
-    #[runnel(required, example = "in/scans.pdf")]
+    #[runnel(path, required, example = "in/scans.pdf")]
     pub path: String,
     /// Password to open the file; empty for files without one
     #[runnel(format = "runnel-secret")]
@@ -29,7 +29,7 @@ pub struct SplitConfig {
     #[runnel(default = "1")]
     pub every: i64,
     /// Folder for the new files, relative to the project folder or absolute; it is created if missing
-    #[runnel(required, example = "out/parts")]
+    #[runnel(path, required, example = "out/parts")]
     pub folder: String,
     /// Names of the new files: {name} is the name of the file without .pdf, {n} the number of the part (with zeros in front so that the names sort), {from} and {to} its first and last page
     #[runnel(default = "{name}-{n}.pdf")]

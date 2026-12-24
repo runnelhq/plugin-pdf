@@ -78,6 +78,7 @@ jobs:
     name: Fuzz (weekly)
     if: github.event_name == 'schedule'
     runs-on: ubuntu-latest
+    timeout-minutes: 180 # usual: about one hour; the test itself ends a file that hangs
     steps:
       - uses: actions/checkout@v7
       - run: rustup show
@@ -100,4 +101,4 @@ jobs:
       - uses: actions/checkout@v7
       - run: rustup show
       - name: Archive with THIRD_PARTY_NOTICES and SHA256SUMS
-        run: scripts/dist.sh x86_64-unknown-linux-gnu && scripts/sums.sh
+        run: scripts/dist.sh x86_64-unknown-linux-musl && scripts/sums.sh

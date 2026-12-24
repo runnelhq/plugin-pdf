@@ -135,7 +135,7 @@ fn records() {
             fields: vec![Field::new("file", "string")],
             open: false,
         },
-        targets: vec![],
+        ..Default::default()
     };
     let r = c.init("pdf.form-read", json!({}), &input).unwrap();
     assert!(r.output.unwrap().open);

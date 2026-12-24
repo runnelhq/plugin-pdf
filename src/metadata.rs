@@ -13,7 +13,7 @@ use crate::protect::rewrite;
 #[serde(default, rename_all = "camelCase")]
 pub struct MetadataConfig {
     /// PDF file, relative to the project folder or absolute
-    #[runnel(required, example = "out/invoice.pdf")]
+    #[runnel(path, required, example = "out/invoice.pdf")]
     pub path: String,
     /// Password to open the file; empty for files without one. The new file keeps the encryption
     #[runnel(format = "runnel-secret")]
@@ -30,7 +30,7 @@ pub struct MetadataConfig {
     /// Program that created the original document; not set: unchanged, empty: removed
     pub creator: Option<String>,
     /// The new PDF file, relative to the project folder or absolute; may be path to change the file itself
-    #[runnel(required, example = "out/invoice.pdf")]
+    #[runnel(path, required, example = "out/invoice.pdf")]
     pub output: String,
     /// If output exists: replace it, or fail before anything is written
     #[runnel(values = "replace|fail", default = "fail")]

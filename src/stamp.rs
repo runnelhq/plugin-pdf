@@ -20,7 +20,7 @@ use crate::protect::rewrite;
 #[serde(default, rename_all = "camelCase")]
 pub struct StampConfig {
     /// PDF file, relative to the project folder or absolute
-    #[runnel(required, example = "in/invoice.pdf")]
+    #[runnel(path, required, example = "in/invoice.pdf")]
     pub path: String,
     /// Password to open the file; empty for files without one. The new file keeps the encryption
     #[runnel(format = "runnel-secret")]
@@ -29,7 +29,7 @@ pub struct StampConfig {
     #[runnel(format = "runnel-text", example = "Paid on {{ formatDate(now(), 'dd.MM.yyyy') }}")]
     pub text: String,
     /// PNG or JPEG image as the stamp, relative to the project folder or absolute; or text
-    #[runnel(example = "assets/logo.png")]
+    #[runnel(path, example = "assets/logo.png")]
     pub image: String,
     /// Font of the text: one every viewer has, with the characters of Western European languages
     #[runnel(
@@ -39,7 +39,7 @@ pub struct StampConfig {
     pub font: String,
     /// TrueType or OpenType font file instead of font, relative to the project folder or absolute;
     /// embedded, for every character it has
-    #[runnel(example = "assets/NotoSans-Regular.ttf")]
+    #[runnel(path, example = "assets/NotoSans-Regular.ttf")]
     pub font_file: String,
     /// Size of the text in points
     #[runnel(default = "24")]
@@ -72,7 +72,7 @@ pub struct StampConfig {
     #[runnel(values = "over|under", default = "over")]
     pub layer: String,
     /// The new PDF file, relative to the project folder or absolute; may be path to change the file itself
-    #[runnel(required, example = "out/invoice.pdf")]
+    #[runnel(path, required, example = "out/invoice.pdf")]
     pub output: String,
     /// If output exists: replace it, or fail before anything is written
     #[runnel(values = "replace|fail", default = "fail")]

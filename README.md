@@ -413,7 +413,7 @@ Werte zeigt. Wie oben bleibt der Rest der Datei, eine verschlüsselte Datei blei
 | Feld | Bedeutung |
 |---|---|
 | `path`, `password` | Datei (Pflicht) und ihr Kennwort |
-| `values` | Werte je vollem Feldnamen (Pflicht), so wie `pdf.form-read` sie liefert: Text (Zahlen werden Text), `true`/`false` für Checkboxen, Name der Option für Radio und Auswahl, Liste von Optionen für Listen. Leerer Text bzw. leere Liste leert das Feld. Nicht genannte Felder bleiben |
+| `values` | Werte je vollem Feldnamen (Pflicht), so wie `pdf.form-read` sie liefert: Text (Zahlen werden Text), `true`/`false` für Checkboxen, Name der Option für Radio und Auswahl, Liste von Optionen für Listen. Leerer Text, leere Liste oder `null` leert das Feld. Nicht genannte Felder bleiben |
 | `fontFile` | eigene Schrift (TTF/OTF) für alle gefüllten Felder, eingebettet; für Zeichen außerhalb von Windows-1252 |
 | `flatten` | `true`: nach dem Füllen das Formular in festen Inhalt umwandeln; die Werte bleiben sichtbar und als Text lesbar (`pdf.text`), die Felder sind weg. Mit leerem `values` nur umwandeln |
 
@@ -462,10 +462,28 @@ Erst danach liest `hayro` eine neu geschriebene, bereinigte Fassung der Datei �
 Stack. Ein Fehler im Inneren einer Bibliothek (Panic) beendet nur den Aufruf mit
 `the PDF could not be read (internal error, see the log)`, nicht das Plugin.
 
+## In Tests von Workflows
+
+`runnel test` (ab Runnel 1.1) führt Schritte, die Dateien lesen oder schreiben, nur auf Wunsch aus. Das gilt auch für
+alle Bausteine dieses Plugins: Entweder ersetzt ein Mock den Schritt, oder `allowExternal` nennt ihn, und er läuft
+wirklich.
+
+```yaml
+# tests/rechnung.test.yaml
+kind: Test
+apiVersion: runnel/v1
+workflow: rechnung
+allowExternal: [info]      # Schritt mit pdf.info liest die Datei wirklich
+expect:
+  status: success
+  outputs: { PAGES: 1 }
+```
+
 ## Installieren
 
 1. Archiv für das System aus den [Releases](https://github.com/runnelhq/plugin-pdf/releases) laden
-   (`runnel-plugin-pdf_<version>_windows_amd64.zip` oder `…_linux_amd64.zip`) und mit `SHA256SUMS` prüfen.
+   (`runnel-plugin-pdf_<version>_windows_amd64.zip` oder `…_linux_amd64.zip`, statisch gebaut und damit unabhängig von der
+   Linux-Distribution) und mit `SHA256SUMS` prüfen.
 2. In den Ordner `plugins/` des Projekts entpacken; es entsteht `plugins/pdf/` mit `pdf.plugin.yaml`, Programm,
    `LICENSE`, `README.md` und `THIRD_PARTY_NOTICES`.
 3. Freigeben:
@@ -478,7 +496,7 @@ Selbst bauen: `make dist` (Linux) bzw. `scripts/dist.sh x86_64-pc-windows-msvc` 
 
 ## Entwickeln
 
-Das Rust-SDK kommt als Git-Tag (`v0.3.1`, siehe `Cargo.toml`); die Bibliotheken für PDF sind fest gepinnt
+Das Rust-SDK kommt als Git-Tag (`v0.4.0`, siehe `Cargo.toml`); die Bibliotheken für PDF sind fest gepinnt
 (`hayro-interpret` ist laut eigener Beschreibung noch in Entwicklung). Regeln für Beiträge: [AGENTS.md](AGENTS.md).
 
 | Zweck | Befehl |

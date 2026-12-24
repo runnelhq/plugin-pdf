@@ -228,7 +228,7 @@ fn init() {
             fields: vec![Field::new("path", "string"), Field::new("page", "string")],
             open: false,
         },
-        targets: vec![],
+        ..Default::default()
     };
     let r = c.init("pdf.text", json!({}), &input).unwrap();
     assert!(r.problems.is_empty(), "{:?}", r.problems);
@@ -262,7 +262,7 @@ fn init() {
             fields: vec![],
             open: true,
         },
-        targets: vec![],
+        ..Default::default()
     };
     let r = c
         .init("pdf.text", json!({"field": "file", "pages": "${PAGES}"}), &open)

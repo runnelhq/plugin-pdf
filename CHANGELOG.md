@@ -5,6 +5,14 @@
 - **Behoben:** Eine beschädigte oder präparierte PDF, deren Formulare sich vielfach selbst zeichnen, hielt `pdf.info`
   und `pdf.text` praktisch endlos auf, und ein Abbruch des Laufs wirkte nicht. Eine Seite endet jetzt nach
   5.000.000 Zeichenschritten oder 10 Sekunden mit einem Fehler und beachtet den Abbruch.
+- **Behoben:** Das Linux-Archiv startete nur auf Systemen mit glibc 2.43 oder neuer, z. B. nicht unter Ubuntu 24.04.
+  Das Programm ist jetzt statisch gebaut (musl) und läuft unabhängig von der Distribution.
+- **Behoben:** Text, der nur als Kontur gezeichnet ist, fehlte in `pdf.text` und zählte in `pdf.info` nicht mit.
+- `pdf.form-fill`: `null` leert ein Feld wie ein leerer Text; Werte von `pdf.form-read` passen damit unverändert.
+- Felder mit Dateien und Ordnern sind für Runnel als Pfade markiert (`x-runnel-path`): Zusammengesetzte Actions melden
+  feste Pfade außerhalb des Projekts (Runnel 1.1).
+- `pdf.text` und `pdf.info` lesen etwa dreimal so schnell (500 Seiten: 0,18 s statt 0,52 s).
+- Rust-SDK `v0.4.0`; `hayro-interpret` und `hayro-syntax` 0.10.0, `skrifa` 0.50.0, `kurbo` 0.13.2; Rust ab 1.92.
 
 ## v0.1.0-rc.1 (2026-12-13)
 

@@ -3,7 +3,7 @@
 # dist/runnel-plugin-<name>_<version>_<os>_<arch>.zip with the folder <name>/ (<name>.plugin.yaml,
 # README.md, bin/<name>[.exe], LICENSE, THIRD_PARTY_NOTICES) – docs/dev/PLUGINS.md of Runnel,
 # "Namen und Veröffentlichung". The <name>.plugin.yaml in the archive names only the program of its
-# system. Usage: scripts/dist.sh <rust target>, e.g. x86_64-unknown-linux-gnu or
+# system. Usage: scripts/dist.sh <rust target>, e.g. x86_64-unknown-linux-musl or
 # x86_64-pc-windows-msvc (on Windows); scripts/sums.sh then writes dist/SHA256SUMS.
 # THIRD_PARTY_NOTICES comes from dist/THIRD_PARTY_NOTICES if it exists (the release builds it
 # once), else from scripts/third-party-notices.sh.
@@ -17,13 +17,19 @@ name=$(basename "$yaml" .plugin.yaml)
 version=$(sed -n 's/^version:[[:space:]]*//p' "$yaml")
 case "$target" in
 x86_64-pc-windows-*) os=windows exe=$name.exe ;;
-x86_64-unknown-linux-*) os=linux exe=$name ;;
+x86_64-unknown-linux-musl) os=linux exe=$name ;;
 *) echo "unsupported target $target" >&2 && exit 2 ;;
 esac
 
 mkdir -p dist
 [[ -f dist/THIRD_PARTY_NOTICES ]] || scripts/third-party-notices.sh >dist/THIRD_PARTY_NOTICES
+rustup target add "$target"
 cargo build --locked --release --target "$target"
+# Static on Linux: a program linked to the glibc of the build system does not start on older ones.
+if [[ $os == linux ]] && readelf -l "target/$target/release/$exe" | grep -q INTERP; then
+	echo "target/$target/release/$exe is not static" >&2
+	exit 1
+fi
 stage=dist/stage/${os}_amd64/$name
 rm -rf "dist/stage/${os}_amd64"
 mkdir -p "$stage/bin"

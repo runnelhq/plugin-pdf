@@ -72,10 +72,9 @@ fn check_streams(doc: &Document, name: &str, cancel: &Cancel) -> Result<(), Stri
                 .as_dict()
                 .and_then(|d| d.get(b"CharProcs"))
                 .and_then(|c| doc.dereference(c))
+                && let Ok(procs) = procs.1.as_dict()
             {
-                if let Ok(procs) = procs.1.as_dict() {
-                    contents.extend(procs.iter().filter_map(|(_, v)| v.as_reference().ok()));
-                }
+                contents.extend(procs.iter().filter_map(|(_, v)| v.as_reference().ok()));
             }
             continue;
         };

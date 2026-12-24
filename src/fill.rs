@@ -17,23 +17,24 @@ use crate::protect::rewrite;
 #[serde(default, rename_all = "camelCase")]
 pub struct FillConfig {
     /// PDF file with a form, relative to the project folder or absolute
-    #[runnel(required, example = "in/order.pdf")]
+    #[runnel(path, required, example = "in/order.pdf")]
     pub path: String,
     /// Password to open the file; empty for files without one. The new file keeps the encryption
     #[runnel(format = "runnel-secret")]
     pub password: String,
     /// Values by the full name of the field, as pdf.form-read gives them: text, true/false for check
-    /// boxes, the option for radio buttons and choices, a list of options for lists; an empty text
-    /// or list clears
+    /// boxes, the option for radio buttons and choices, a list of options for lists; an empty text,
+    /// an empty list or null clears
     #[runnel(required)]
     pub values: BTreeMap<String, Json>,
     /// TrueType or OpenType font for the text of all filled fields, relative to the project folder or
     /// absolute; embedded. Empty: the font of each field, with the characters of Windows-1252
+    #[runnel(path, example = "assets/NotoSans-Regular.ttf")]
     pub font_file: String,
     /// Turn the form into fixed content after filling: the values stay visible, the fields are gone
     pub flatten: bool,
     /// The new PDF file, relative to the project folder or absolute; may be path to change the file itself
-    #[runnel(required, example = "out/order.pdf")]
+    #[runnel(path, required, example = "out/order.pdf")]
     pub output: String,
     /// If output exists: replace it, or fail before anything is written
     #[runnel(values = "replace|fail", default = "fail")]
