@@ -504,7 +504,7 @@ Das Rust-SDK kommt als Git-Tag (`v0.4.0`, siehe `Cargo.toml`); die Bibliotheken 
 | Tests (Dateien aus `testdata/`, Kennwörter, Ablehnungen, präparierte Dateien) | `make test` |
 | Lint (rustfmt, Clippy für Linux- und Windows-Code) | `make lint` |
 | Benchmark (Seiten je Sekunde von `pdf.text`) | `make bench` |
-| Zufällig veränderte Dateien durch Lesen und Bearbeiten (wöchentlich in der CI mit 200.000 Durchläufen) | `make fuzz FUZZ_ITERATIONS=20000` |
+| Zufällig veränderte Dateien durch Lesen und Bearbeiten (in der CI mit 200.000 Durchläufen: wöchentlich oder von Hand über den Workflow `CI`, „Run workflow“) | `make fuzz FUZZ_ITERATIONS=20000` |
 | Lizenzen und Schwachstellen | `make deny` |
 | Release-Archiv mit Lizenzhinweisen und `SHA256SUMS` | `make dist`; Release: Tag `vX.Y.Z` passend zu `version` in `pdf.plugin.yaml` (Workflow `release.yml`) |
 | Test gegen Runnel (Workflows mit `pdf.info`, `pdf.attachments`, `pdf.merge`, `pdf.split`, `pdf.pages`, `pdf.encrypt`, `pdf.metadata`, `pdf.decrypt`, `pdf.stamp` und `pdf.form-fill`, Pipelines mit `pdf.text` und `pdf.form-read`, Katalog des Editors) | `make runnel-test RUNNEL_BIN=../runnel/bin/runnel` |
