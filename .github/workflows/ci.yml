@@ -6,12 +6,13 @@ on:
   pull_request:
   schedule:
     - cron: "23 5 * * 1" # weekly: fuzzing, new vulnerabilities and new versions of Runnel
+  workflow_dispatch: # by hand: the same as weekly, with fuzzing
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }} # a push does not cancel the long fuzzing
   cancel-in-progress: true
 
 env:
@@ -75,10 +76,10 @@ jobs:
           RUNNEL_BIN="$bin" cargo test --test with_runnel -- --nocapture
 
   fuzz:
-    name: Fuzz (weekly)
-    if: github.event_name == 'schedule'
+    name: Fuzz (weekly or by hand)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 180 # usual: about one hour; the test itself ends a file that hangs
+    timeout-minutes: 180 # usual: 30 to 60 minutes; the test itself ends a file that hangs
     steps:
       - uses: actions/checkout@v7
       - run: rustup show
