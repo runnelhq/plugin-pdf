@@ -21,7 +21,7 @@ use crate::pages::is_variable;
 #[serde(default)]
 pub struct FormConfig {
     /// PDF file, relative to the project folder or absolute
-    #[runnel(required, example = "in/application.pdf")]
+    #[runnel(path, required, example = "in/application.pdf")]
     pub path: String,
     /// Password to open the file; empty for files without one
     #[runnel(format = "runnel-secret")]
@@ -183,10 +183,10 @@ fn collect(doc: &Document, form: &Dictionary) -> Vec<FormField> {
             .collect();
         if !field_kids.is_empty() && depth < 32 {
             stack.extend(field_kids.into_iter().rev().map(|k| (k, here.clone(), depth + 1)));
-        } else if !here.name.is_empty() {
-            if let Some(f) = field(doc, &here) {
-                out.push(f);
-            }
+        } else if !here.name.is_empty()
+            && let Some(f) = field(doc, &here)
+        {
+            out.push(f);
         }
     }
     out

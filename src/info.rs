@@ -15,7 +15,7 @@ use crate::text;
 #[serde(default)]
 pub struct InfoConfig {
     /// PDF file, relative to the project folder or absolute
-    #[runnel(required, example = "in/invoice.pdf")]
+    #[runnel(path, required, example = "in/invoice.pdf")]
     pub path: String,
     /// Password to open the file; empty for files without one
     #[runnel(format = "runnel-secret")]

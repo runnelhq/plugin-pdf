@@ -17,7 +17,7 @@ use crate::output::{io_reason, shown_path};
 #[serde(default, rename_all = "camelCase")]
 pub struct AttachmentsConfig {
     /// PDF file, relative to the project folder or absolute
-    #[runnel(required, example = "in/invoice.pdf")]
+    #[runnel(path, required, example = "in/invoice.pdf")]
     pub path: String,
     /// Password to open the file; empty for files without one
     #[runnel(format = "runnel-secret")]
@@ -26,7 +26,7 @@ pub struct AttachmentsConfig {
     #[runnel(example = "*.xml")]
     pub pattern: String,
     /// Folder to write the attachments to, relative to the project folder or absolute; it is created if missing. Empty: only list them
-    #[runnel(example = "out/attachments")]
+    #[runnel(path, example = "out/attachments")]
     pub folder: String,
     /// If a file exists in the folder: replace it, skip it (path is null), or fail before anything is written
     #[runnel(values = "replace|skip|fail", default = "fail")]
@@ -128,10 +128,10 @@ fn find(doc: &Document) -> Vec<Found> {
             let Some(annot) = doc.dereference(a).ok().and_then(|(_, a)| a.as_dict().ok()) else {
                 continue;
             };
-            if annot.get(b"Subtype").and_then(Object::as_name).ok() == Some(b"FileAttachment".as_slice()) {
-                if let Ok(fs) = annot.get(b"FS") {
-                    push(doc, &mut found, &mut seen, fs, None, Some(n as usize));
-                }
+            if annot.get(b"Subtype").and_then(Object::as_name).ok() == Some(b"FileAttachment".as_slice())
+                && let Ok(fs) = annot.get(b"FS")
+            {
+                push(doc, &mut found, &mut seen, fs, None, Some(n as usize));
             }
         }
     }
@@ -177,10 +177,10 @@ fn name_tree(doc: &Document, root: &Dictionary) -> Vec<(String, Object)> {
         }
         // Kids in reverse so that the stack visits them in order.
         for kid in refs(node.get(b"Kids").ok()).into_iter().rev() {
-            if seen.insert(kid) {
-                if let Ok(d) = doc.get_dictionary(kid) {
-                    stack.push((d.clone(), depth + 1));
-                }
+            if seen.insert(kid)
+                && let Ok(d) = doc.get_dictionary(kid)
+            {
+                stack.push((d.clone(), depth + 1));
             }
         }
     }

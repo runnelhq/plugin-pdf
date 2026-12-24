@@ -137,6 +137,18 @@ fn reference_and_schema() {
     assert_eq!(a["type"], "pdf.info");
     assert_eq!(a["schema"]["required"], json!(["path"]));
     assert_eq!(a["schema"]["properties"]["password"]["format"], "runnel-secret");
+    // Runnel checks fixed paths in composite actions by this mark (ADR 0034)
+    for a in d["actions"].as_array().unwrap() {
+        let p = &a["schema"]["properties"];
+        for field in ["path", "output", "folder", "image", "fontFile"] {
+            if p[field].is_object() {
+                assert_eq!(p[field]["x-runnel-path"], true, "{} {field}", a["type"]);
+            }
+        }
+        if a["type"] == "pdf.merge" {
+            assert_eq!(p["files"]["items"]["properties"]["path"]["x-runnel-path"], true);
+        }
+    }
     c.close().unwrap();
 }
 

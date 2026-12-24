@@ -20,7 +20,7 @@ use crate::output;
 #[serde(default, rename_all = "camelCase")]
 pub struct EncryptConfig {
     /// PDF file, relative to the project folder or absolute
-    #[runnel(required, example = "out/invoice.pdf")]
+    #[runnel(path, required, example = "out/invoice.pdf")]
     pub path: String,
     /// Password to open the file if it has one already
     #[runnel(format = "runnel-secret")]
@@ -41,7 +41,7 @@ pub struct EncryptConfig {
     #[runnel(default = "true")]
     pub allow_modify: bool,
     /// The new PDF file, relative to the project folder or absolute; may be path to change the file itself
-    #[runnel(required, example = "out/invoice-protected.pdf")]
+    #[runnel(path, required, example = "out/invoice-protected.pdf")]
     pub output: String,
     /// If output exists: replace it, or fail before anything is written
     #[runnel(values = "replace|fail", default = "fail")]
@@ -68,13 +68,13 @@ impl Default for EncryptConfig {
 #[serde(default, rename_all = "camelCase")]
 pub struct DecryptConfig {
     /// PDF file, relative to the project folder or absolute
-    #[runnel(required, example = "in/protected.pdf")]
+    #[runnel(path, required, example = "in/protected.pdf")]
     pub path: String,
     /// Password to open the file; the owner password also removes the permissions. Empty for files that open without one
     #[runnel(format = "runnel-secret")]
     pub password: String,
     /// The new PDF file, relative to the project folder or absolute; may be path to change the file itself
-    #[runnel(required, example = "out/open.pdf")]
+    #[runnel(path, required, example = "out/open.pdf")]
     pub output: String,
     /// If output exists: replace it, or fail before anything is written
     #[runnel(values = "replace|fail", default = "fail")]

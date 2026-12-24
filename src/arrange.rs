@@ -13,7 +13,7 @@ use crate::pages::Pages;
 #[serde(default, rename_all = "camelCase")]
 pub struct PagesConfig {
     /// PDF file, relative to the project folder or absolute
-    #[runnel(required, example = "in/scan.pdf")]
+    #[runnel(path, required, example = "in/scan.pdf")]
     pub path: String,
     /// Password to open the file; empty for files without one
     #[runnel(format = "runnel-secret")]
@@ -30,7 +30,7 @@ pub struct PagesConfig {
     #[runnel(example = "2,4")]
     pub rotate_pages: String,
     /// The new PDF file, relative to the project folder or absolute; may be path to change the file itself
-    #[runnel(required, example = "out/scan.pdf")]
+    #[runnel(path, required, example = "out/scan.pdf")]
     pub output: String,
     /// If output exists: replace it, or fail before anything is written
     #[runnel(values = "replace|fail", default = "fail")]

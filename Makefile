@@ -39,7 +39,7 @@ deny:
 ## dist: Release-Archiv für dieses System (Linux) mit Lizenzhinweisen und SHA256SUMS nach dist/
 dist:
 	rm -rf dist
-	scripts/dist.sh x86_64-unknown-linux-gnu
+	scripts/dist.sh x86_64-unknown-linux-musl
 	scripts/sums.sh
 
 ## notices: Lizenzhinweise der eingebauten Abhängigkeiten ausgeben

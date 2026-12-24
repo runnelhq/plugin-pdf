@@ -1,11 +1,14 @@
 //! Text of the pages with hayro-interpret: every glyph with its Unicode and position; lines
 //! are built here (README, Befund P13-0). Reads only bytes that passed guard::open.
 
-use hayro_interpret::font::Glyph;
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use std::time::{Duration, Instant};
+
+use hayro_interpret::font::{Glyph, GlyphRun};
 use hayro_interpret::hayro_cmap::BfString;
 use hayro_interpret::{
-    BlendMode, ClipPath, Context, Device, GlyphDrawMode, Image, InterpreterCache, InterpreterSettings, Paint,
-    PathDrawMode, SoftMask, TransformExt, interpret_page,
+    BlendMode, ClipPath, Context, Device, DrawMode, DrawProps, Image, ImageDrawProps, InterpreterCache,
+    InterpreterSettings, RenderContent, SoftMask, TransformExt, interpret_page,
 };
 use hayro_syntax::Pdf;
 use kurbo::{Affine, BezPath, Point, Rect};
@@ -39,7 +42,7 @@ pub fn pages(
     let pdf = Pdf::new(clean).map_err(|_| "the PDF cannot be read for its text".to_string())?;
     let cache = InterpreterCache::new();
     let settings = InterpreterSettings {
-        render_annotations: false,
+        render_content: RenderContent::PAGE,
         ..InterpreterSettings::default()
     };
     let mut out = Vec::new();
@@ -59,9 +62,26 @@ pub fn pages(
             page.xref(),
             settings.clone(),
         );
-        let mut dev = Glyphs::default();
-        interpret_page(page, &mut ctx, &mut dev);
-        out.push((i + 1, lines(dev.0)));
+        let mut dev = Glyphs {
+            cancel,
+            steps: 0,
+            started: Instant::now(),
+            filled: None,
+            found: Vec::new(),
+        };
+        let done = catch_unwind(AssertUnwindSafe(|| interpret_page(page, &mut ctx, &mut dev)));
+        if let Err(e) = done {
+            return Err(match e.downcast::<Stop>() {
+                Ok(stop) if stop.cancelled => "cancelled".into(),
+                Ok(_) => format!(
+                    "page {} is too complex (more than {MAX_STEPS} drawing steps or {} seconds)",
+                    i + 1,
+                    MAX_TIME.as_secs()
+                ),
+                Err(e) => resume_unwind(e), // a panic, see limits::with_stack
+            });
+        }
+        out.push((i + 1, lines(dev.found)));
     }
     Ok((all.len(), out))
 }
@@ -77,23 +97,73 @@ struct G {
     text: String,
 }
 
-#[derive(Default)]
-struct Glyphs(Vec<G>);
+/// Most steps (glyphs, paths, images, forms …) of one page. The content streams are limited
+/// (guard::check_content), but a form may draw others many times, and those others again.
+const MAX_STEPS: usize = 5_000_000;
+/// Longest time for one page (usual: about 1 ms). It ends forms that draw forms: each takes long,
+/// so the steps alone would not end them soon.
+const MAX_TIME: Duration = Duration::from_secs(10);
 
-impl<'a> Device<'a> for Glyphs {
-    fn set_soft_mask(&mut self, _: Option<SoftMask<'a>>) {}
-    fn set_blend_mode(&mut self, _: BlendMode) {}
-    fn draw_path(&mut self, _: &BezPath, _: Affine, _: &Paint<'a>, _: &PathDrawMode) {}
-    fn push_clip_path(&mut self, _: &ClipPath) {}
-    fn push_transparency_group(&mut self, _: f32, _: Option<SoftMask<'a>>, _: BlendMode) {}
-    fn draw_image(&mut self, _: Image<'a, '_>, _: Affine) {}
-    fn pop_clip_path(&mut self) {}
+struct Glyphs<'c> {
+    cancel: &'c Cancel,
+    steps: usize,
+    started: Instant,
+    /// Length and place of the text filled last.
+    filled: Option<(usize, Affine)>,
+    found: Vec<G>,
+}
+
+/// Ends the drawing of a page from inside the device, which cannot return an error.
+struct Stop {
+    cancelled: bool,
+}
+
+impl Glyphs<'_> {
+    fn step(&mut self) {
+        self.steps += 1;
+        let cancelled = self.cancel.is_cancelled();
+        if cancelled || self.steps > MAX_STEPS || self.started.elapsed() > MAX_TIME {
+            resume_unwind(Box::new(Stop { cancelled })); // no message of a panic in the log
+        }
+    }
+}
+
+impl<'a> Device<'a> for Glyphs<'_> {
+    fn draw_path(&mut self, _: &BezPath, _: DrawProps<'a>, _: &DrawMode) {
+        self.step();
+    }
+    fn push_clip_path(&mut self, _: &ClipPath) {
+        self.step(); // also for every form, which clips to its box
+    }
+    fn push_transparency_group(&mut self, _: f32, _: Option<SoftMask<'a>>, _: BlendMode, _: bool, _: bool) {
+        self.step();
+    }
+    fn draw_image(&mut self, _: Image<'a, '_>, _: ImageDrawProps<'a>) {
+        self.step();
+    }
+    fn pop_clip(&mut self) {}
     fn pop_transparency_group(&mut self) {}
 
-    fn draw_glyph(&mut self, glyph: &Glyph<'a>, t: Affine, gt: Affine, _: &Paint<'a>, mode: &GlyphDrawMode) {
-        if matches!(mode, GlyphDrawMode::Stroke(_)) {
-            return; // the same glyph comes again with Fill for fill and stroke
+    fn draw_glyph_run(&mut self, run: &GlyphRun<'_, 'a>, props: DrawProps<'a>, mode: &DrawMode) {
+        // Text that is filled and stroked comes twice; text with only an outline comes once.
+        let place = run
+            .glyphs()
+            .first()
+            .map(|g| (run.glyphs().len(), props.transform * g.transform()));
+        if matches!(mode, DrawMode::Stroke(_)) && self.filled.take() == place {
+            return;
         }
+        self.filled = matches!(mode, DrawMode::Fill(_)).then_some(place).flatten();
+        for g in run.glyphs() {
+            self.glyph(g, props.transform * g.transform());
+        }
+    }
+}
+
+impl Glyphs<'_> {
+    /// Keeps a glyph; m places its glyph space (1000 units per em) on the page.
+    fn glyph(&mut self, glyph: &Glyph<'_>, m: Affine) {
+        self.step();
         let text = match glyph.as_unicode() {
             Some(BfString::Char(c)) => ligatures(&c.to_string()),
             Some(BfString::String(s)) => ligatures(&s),
@@ -103,8 +173,6 @@ impl<'a> Device<'a> for Glyphs {
             Glyph::Outline(o) => f64::from(o.advance_width().unwrap_or(500.0)),
             Glyph::Type3(_) => 500.0,
         };
-        // Glyph space has 1000 units per em.
-        let m = t * gt;
         let (o, e, up) = (
             m * Point::ZERO,
             m * Point::new(advance, 0.0),
@@ -123,7 +191,7 @@ impl<'a> Device<'a> for Glyphs {
         if !size.is_finite() || !o.x.is_finite() || !o.y.is_finite() {
             return;
         }
-        self.0.push(G {
+        self.found.push(G {
             x0: o.x.min(e.x),
             x1: o.x.max(e.x),
             y: o.y,
@@ -223,6 +291,58 @@ mod tests {
         ]);
         assert_eq!(p.text, "ab   c\nd e\n\u{fffd}");
         assert_eq!((p.chars, p.unknown), (5, 1));
+    }
+
+    /// A page with the content and Helvetica as /F; /X draws a chain of forms, each of which
+    /// draws the next one n times.
+    fn page(content: &[u8], depth: usize, n: usize) -> Vec<u8> {
+        use lopdf::{Document, Object, Stream, dictionary};
+        let mut doc = Document::with_version("1.7");
+        let font = dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica" };
+        let mut resources = dictionary! { "Font" => dictionary! { "F" => font } };
+        for _ in 0..depth {
+            let form = dictionary! {
+                "Type" => "XObject", "Subtype" => "Form", "Resources" => resources.clone(),
+                "BBox" => vec![0.into(), 0.into(), 10.into(), 10.into()],
+            };
+            let id = doc.add_object(Stream::new(form, b"/X Do ".repeat(n)));
+            resources.set("XObject", dictionary! { "X" => id });
+        }
+        let pages = doc.new_object_id();
+        let contents = doc.add_object(Stream::new(dictionary! {}, content.to_vec()));
+        let page = doc.add_object(dictionary! {
+            "Type" => "Page", "Parent" => pages, "Contents" => contents, "Resources" => resources,
+            "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+        });
+        let tree = dictionary! { "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1 };
+        doc.objects.insert(pages, Object::Dictionary(tree));
+        let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+        doc.trailer.set("Root", catalog);
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    }
+
+    #[test]
+    fn filled_outlined_and_invisible_text_once() {
+        let content = b"BT /F 20 Tf 50 700 Td (fill) Tj 0 -50 Td 1 Tr (outline) Tj 0 -50 Td 2 Tr (both) Tj \
+            0 -50 Td 3 Tr (hidden) Tj ET";
+        let data = page(content, 0, 0);
+        let (_, p) = pages(data, &Cancel::default(), |_| true).unwrap();
+        assert_eq!(p[0].1.text, "fill\noutline\nboth\nhidden");
+    }
+
+    #[test]
+    fn forms_that_draw_forms_end() {
+        let read = |depth, n, cancel: Cancel| {
+            crate::limits::with_stack(move || pages(page(b"/X Do", depth, n), &cancel, |_| true))
+        };
+        assert!(read(20, 1, Cancel::default()).is_ok());
+        // 10^20 forms in a file of a few kilobytes
+        let started = Instant::now();
+        let e = read(20, 10, Cancel::default()).unwrap_err();
+        assert!(e.starts_with("page 1 is too complex"), "{e}");
+        assert!(started.elapsed() < 2 * MAX_TIME);
     }
 
     #[test]

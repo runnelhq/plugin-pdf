@@ -166,12 +166,12 @@ fn fill_every_kind() {
         .unwrap();
     assert_eq!(i, &vec![Object::Integer(1), Object::Integer(2)]);
 
-    // empty clears: no text, unchecked, nothing chosen (null does not reach the plugin)
+    // empty clears: no text, unchecked, nothing chosen; null too, as pdf.form-read gives it
     let cleared = at(&dir, "cleared.pdf");
     call(
         &c,
         "pdf.form-fill",
-        json!({"path": out, "values": {"name": "", "bezahlt": false, "versand": "", "extras": []}, "output": cleared}),
+        json!({"path": out, "values": {"name": "", "bezahlt": false, "versand": null, "extras": []}, "output": cleared}),
     )
     .unwrap();
     let read = call(&c, "pdf.form-read", json!({"path": cleared})).unwrap();

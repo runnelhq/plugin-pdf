@@ -7,7 +7,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 name=$(basename "$(ls ./*.plugin.yaml)" .plugin.yaml)
-targets=${TARGETS:-"x86_64-pc-windows-msvc x86_64-unknown-linux-gnu"}
+targets=${TARGETS:-"x86_64-pc-windows-msvc x86_64-unknown-linux-musl"}
 
 cat <<HEADER
 Third-party software notices for the Runnel plugin $name

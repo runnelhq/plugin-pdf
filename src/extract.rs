@@ -22,7 +22,7 @@ const PAGES_DOC: &str = "Pages are numbers from 1 and ranges like 1-3 or 10- (to
 #[serde(default, rename_all = "camelCase")]
 pub struct TextConfig {
     /// PDF file, relative to the project folder or absolute
-    #[runnel(required, example = "in/invoice.pdf")]
+    #[runnel(path, required, example = "in/invoice.pdf")]
     pub path: String,
     /// Password to open the file; empty for files without one
     #[runnel(format = "runnel-secret")]
