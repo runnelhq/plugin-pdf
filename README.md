@@ -455,6 +455,7 @@ Jede Datei wird vor dem Lesen geprüft (Befund in [docs/MACHBARKEIT.md](docs/MAC
 | Seiten / Objekte | 10.000 / 2.000.000 |
 | Entpackter Stream | 64 MB je Stream, 512 MB für alle Streams außer Bildern zusammen |
 | Inhalts-Streams (Seiten, Formulare, Muster, Type-3-Zeichen) | höchstens 1.000.000 Operatoren, `q` höchstens 64 tief verschachtelt, müssen sich lesen lassen |
+| Text einer Seite lesen | höchstens 5.000.000 Zeichenschritte und 10 Sekunden je Seite, z. B. bei Formularen, die sich gegenseitig zeichnen |
 | Verschachtelung von Objekten | 100 (in `lopdf`) |
 
 Erst danach liest `hayro` eine neu geschriebene, bereinigte Fassung der Datei – in einem eigenen Thread mit 64 MB

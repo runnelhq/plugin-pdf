@@ -1,6 +1,9 @@
 //! Text of the pages with hayro-interpret: every glyph with its Unicode and position; lines
 //! are built here (README, Befund P13-0). Reads only bytes that passed guard::open.
 
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use std::time::{Duration, Instant};
+
 use hayro_interpret::font::Glyph;
 use hayro_interpret::hayro_cmap::BfString;
 use hayro_interpret::{
@@ -59,9 +62,25 @@ pub fn pages(
             page.xref(),
             settings.clone(),
         );
-        let mut dev = Glyphs::default();
-        interpret_page(page, &mut ctx, &mut dev);
-        out.push((i + 1, lines(dev.0)));
+        let mut dev = Glyphs {
+            cancel,
+            steps: 0,
+            started: Instant::now(),
+            found: Vec::new(),
+        };
+        let done = catch_unwind(AssertUnwindSafe(|| interpret_page(page, &mut ctx, &mut dev)));
+        if let Err(e) = done {
+            return Err(match e.downcast::<Stop>() {
+                Ok(stop) if stop.cancelled => "cancelled".into(),
+                Ok(_) => format!(
+                    "page {} is too complex (more than {MAX_STEPS} drawing steps or {} seconds)",
+                    i + 1,
+                    MAX_TIME.as_secs()
+                ),
+                Err(e) => resume_unwind(e), // a panic, see limits::with_stack
+            });
+        }
+        out.push((i + 1, lines(dev.found)));
     }
     Ok((all.len(), out))
 }
@@ -77,20 +96,55 @@ struct G {
     text: String,
 }
 
-#[derive(Default)]
-struct Glyphs(Vec<G>);
+/// Most steps (glyphs, paths, images, forms …) of one page. The content streams are limited
+/// (guard::check_content), but a form may draw others many times, and those others again.
+const MAX_STEPS: usize = 5_000_000;
+/// Longest time for one page (usual: about 1 ms). It ends forms that draw forms: each takes long,
+/// so the steps alone would not end them soon.
+const MAX_TIME: Duration = Duration::from_secs(10);
 
-impl<'a> Device<'a> for Glyphs {
+struct Glyphs<'c> {
+    cancel: &'c Cancel,
+    steps: usize,
+    started: Instant,
+    found: Vec<G>,
+}
+
+/// Ends the drawing of a page from inside the device, which cannot return an error.
+struct Stop {
+    cancelled: bool,
+}
+
+impl Glyphs<'_> {
+    fn step(&mut self) {
+        self.steps += 1;
+        let cancelled = self.cancel.is_cancelled();
+        if cancelled || self.steps > MAX_STEPS || self.started.elapsed() > MAX_TIME {
+            resume_unwind(Box::new(Stop { cancelled })); // no message of a panic in the log
+        }
+    }
+}
+
+impl<'a> Device<'a> for Glyphs<'_> {
     fn set_soft_mask(&mut self, _: Option<SoftMask<'a>>) {}
     fn set_blend_mode(&mut self, _: BlendMode) {}
-    fn draw_path(&mut self, _: &BezPath, _: Affine, _: &Paint<'a>, _: &PathDrawMode) {}
-    fn push_clip_path(&mut self, _: &ClipPath) {}
-    fn push_transparency_group(&mut self, _: f32, _: Option<SoftMask<'a>>, _: BlendMode) {}
-    fn draw_image(&mut self, _: Image<'a, '_>, _: Affine) {}
+    fn draw_path(&mut self, _: &BezPath, _: Affine, _: &Paint<'a>, _: &PathDrawMode) {
+        self.step();
+    }
+    fn push_clip_path(&mut self, _: &ClipPath) {
+        self.step(); // also for every form, which clips to its box
+    }
+    fn push_transparency_group(&mut self, _: f32, _: Option<SoftMask<'a>>, _: BlendMode) {
+        self.step();
+    }
+    fn draw_image(&mut self, _: Image<'a, '_>, _: Affine) {
+        self.step();
+    }
     fn pop_clip_path(&mut self) {}
     fn pop_transparency_group(&mut self) {}
 
     fn draw_glyph(&mut self, glyph: &Glyph<'a>, t: Affine, gt: Affine, _: &Paint<'a>, mode: &GlyphDrawMode) {
+        self.step();
         if matches!(mode, GlyphDrawMode::Stroke(_)) {
             return; // the same glyph comes again with Fill for fill and stroke
         }
@@ -123,7 +177,7 @@ impl<'a> Device<'a> for Glyphs {
         if !size.is_finite() || !o.x.is_finite() || !o.y.is_finite() {
             return;
         }
-        self.0.push(G {
+        self.found.push(G {
             x0: o.x.min(e.x),
             x1: o.x.max(e.x),
             y: o.y,
@@ -223,6 +277,41 @@ mod tests {
         ]);
         assert_eq!(p.text, "ab   c\nd e\n\u{fffd}");
         assert_eq!((p.chars, p.unknown), (5, 1));
+    }
+
+    /// A page that draws a form n times, which draws itself n times, and so on.
+    fn nested(n: usize) -> Vec<u8> {
+        use lopdf::{Document, Object, Stream, dictionary};
+        let mut doc = Document::with_version("1.7");
+        let (pages, form) = (doc.new_object_id(), doc.new_object_id());
+        let draw = b"/X Do ".repeat(n);
+        let resources = dictionary! { "XObject" => dictionary! { "X" => form } };
+        let dict = dictionary! {
+            "Type" => "XObject", "Subtype" => "Form", "Resources" => resources.clone(),
+            "BBox" => vec![0.into(), 0.into(), 10.into(), 10.into()],
+        };
+        doc.objects
+            .insert(form, Object::Stream(Stream::new(dict, draw.clone())));
+        let contents = doc.add_object(Stream::new(dictionary! {}, draw));
+        let page = doc.add_object(dictionary! {
+            "Type" => "Page", "Parent" => pages, "Contents" => contents, "Resources" => resources,
+            "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+        });
+        let tree = dictionary! { "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1 };
+        doc.objects.insert(pages, tree.into());
+        let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+        doc.trailer.set("Root", catalog);
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    }
+
+    #[test]
+    fn forms_that_draw_forms_end() {
+        let read = |n| crate::limits::with_stack(move || pages(nested(n), &Cancel::default(), |_| true));
+        assert!(read(1).is_ok());
+        let e = read(10).unwrap_err();
+        assert!(e.starts_with("page 1 is too complex"), "{e}");
     }
 
     #[test]

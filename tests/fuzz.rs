@@ -7,6 +7,7 @@
 
 mod common;
 
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use pdf::assemble::Pick;
@@ -91,6 +92,31 @@ fn mutate(rng: &mut Rng, data: &mut Vec<u8>) {
     }
 }
 
+/// The file being read now, for the watchdog.
+type Current = Arc<Mutex<Option<(String, Vec<u8>, Instant)>>>;
+
+/// Ends the process when one file takes longer than 30 s, e.g. an endless loop, which no check
+/// after the run would see; the file is kept for a test.
+fn watchdog() -> Current {
+    let current = Current::default();
+    let watched = current.clone();
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(Duration::from_secs(1));
+            let Some((name, data, started)) = watched.lock().unwrap().clone() else {
+                continue;
+            };
+            if started.elapsed() > Duration::from_secs(30) {
+                let path = std::env::temp_dir().join(format!("runnel-fuzz-{name}.pdf"));
+                let kept = std::fs::write(&path, data);
+                eprintln!("{name} takes longer than 30 s, see {} ({kept:?})", path.display());
+                std::process::exit(1);
+            }
+        }
+    });
+    current
+}
+
 /// Stamps for every file: text turned on the first page, an image under all pages.
 fn stamps() -> Vec<pdf::stamp::Stamp> {
     let dir = env!("CARGO_MANIFEST_DIR");
@@ -155,12 +181,13 @@ fn random_files() {
         .and_then(|n| n.parse().ok())
         .unwrap_or(0x5eed);
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata");
-    let mut corpus: Vec<Vec<u8>> = std::fs::read_dir(dir)
+    let mut paths: Vec<_> = std::fs::read_dir(dir)
         .unwrap()
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| p.extension().is_some_and(|x| x == "pdf"))
-        .map(|p| std::fs::read(p).unwrap())
         .collect();
+    paths.sort(); // the same files for the same seed on every computer
+    let mut corpus: Vec<Vec<u8>> = paths.iter().map(|p| std::fs::read(p).unwrap()).collect();
     // the crafted files without the big ones (they take long to read on every iteration)
     corpus.extend(
         common::crafted()
@@ -170,13 +197,15 @@ fn random_files() {
     );
     corpus.push(common::attachments());
     corpus.push(common::form(true, false));
-    let stamps = std::sync::Arc::new(stamps());
+    let stamps = Arc::new(stamps());
+    let current = watchdog();
     let mut rng = Rng(seed | 1);
     let (mut ok, mut refused, mut panics, mut slowest) = (0, 0, 0, Duration::ZERO);
     for i in 0..iterations {
         let mut data = corpus[rng.below(corpus.len())].clone();
         mutate(&mut rng, &mut data);
         let started = Instant::now();
+        *current.lock().unwrap() = Some((format!("{seed}-{i}"), data.clone(), started));
         let stamps = stamps.clone();
         let r = pdf::limits::with_stack(move || {
             let info = pdf::info::inspect(&data, "", "x.pdf", &Cancel::default())?;
@@ -256,9 +285,10 @@ fn random_files() {
             Ok(info)
         });
         let took = started.elapsed();
+        *current.lock().unwrap() = None;
         slowest = slowest.max(took);
         assert!(
-            took < Duration::from_secs(10),
+            took < Duration::from_secs(25), // twice the limit of a page in src/text.rs, and some
             "iteration {i} (seed {seed}) took {took:?}"
         );
         match r {

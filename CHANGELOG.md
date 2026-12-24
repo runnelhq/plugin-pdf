@@ -1,5 +1,11 @@
 # Änderungen
 
+## Unveröffentlicht
+
+- **Behoben:** Eine beschädigte oder präparierte PDF, deren Formulare sich vielfach selbst zeichnen, hielt `pdf.info`
+  und `pdf.text` praktisch endlos auf, und ein Abbruch des Laufs wirkte nicht. Eine Seite endet jetzt nach
+  5.000.000 Zeichenschritten oder 10 Sekunden mit einem Fehler und beachtet den Abbruch.
+
 ## v0.1.0-rc.1 (2026-12-13)
 
 - Action `pdf.info`: Seitenzahl, Version, Metadaten (Titel, Autor, Zeitpunkte als RFC 3339 …), Verschlüsselung,
