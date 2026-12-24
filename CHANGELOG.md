@@ -1,5 +1,11 @@
 # Änderungen
 
+## v0.1.0 (2026-12-24)
+
+Erste Version: PDF lesen (`pdf.info`, `pdf.text`, `pdf.attachments`, `pdf.form-read`) und bearbeiten (`pdf.merge`,
+`pdf.split`, `pdf.pages`, `pdf.encrypt`, `pdf.decrypt`, `pdf.metadata`, `pdf.stamp`, `pdf.form-fill`). Der Code des
+Plugins ist der von `v0.1.0-rc.2`; die Einzelheiten stehen bei den beiden Release Candidates darunter.
+
 ## v0.1.0-rc.2 (2026-12-24)
 
 - **Behoben:** Eine beschädigte oder präparierte PDF, deren Formulare sich vielfach selbst zeichnen, hielt `pdf.info`

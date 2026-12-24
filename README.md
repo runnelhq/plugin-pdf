@@ -7,7 +7,7 @@ Apache-2.0). Plan: [Roadmap der Plugins](https://github.com/runnelhq/runnel/blob
 (P13) und die [Issues](https://github.com/runnelhq/plugin-pdf/issues) dieses Repositorys; Befund der
 Machbarkeitsprüfung in [docs/MACHBARKEIT.md](docs/MACHBARKEIT.md).
 
-**Stand:** v0.1.0-rc.2 (Release Candidate von v0.1.0) – Lesen und Bearbeiten sind fertig; Erzeugen mit Typst und E-Rechnung kommen später.
+**Stand:** v0.1.0 – Lesen und Bearbeiten sind fertig; Erzeugen mit Typst und E-Rechnung kommen später.
 
 | | |
 |---|---|
