@@ -1,6 +1,6 @@
 # Änderungen
 
-## Unveröffentlicht
+## v0.1.0-rc.2 (2026-12-24)
 
 - **Behoben:** Eine beschädigte oder präparierte PDF, deren Formulare sich vielfach selbst zeichnen, hielt `pdf.info`
   und `pdf.text` praktisch endlos auf, und ein Abbruch des Laufs wirkte nicht. Eine Seite endet jetzt nach
